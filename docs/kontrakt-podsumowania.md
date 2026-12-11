@@ -42,6 +42,22 @@ ryzyka, a `wedlug_statusu` ma klucz `niezweryfikowane`. Kategorie przyczyny w `u
 `host niedostępny`, `błąd logowania`, `błąd skanu hosta`, `zmiana zakresu`, `test wyłączony`, `decyzja audytora`.
 Odbiorca powinien je traktować jako otwarte bez potwierdzenia, nigdy jako naprawione.
 
+## Sekcje `sla` i `zasoby` (od 1.4.0)
+
+`sla` to liczby z raportu SLA projektu za bieżący miesiąc (bez adresów i nazw pozycji): `miesiac`, `stan_na`, `dni`
+(SLA w dniach według ryzyka, `null` = bez SLA), `wedlug_ryzyka` (dla każdego ryzyka: `otwarte`, `po_sla`, `zamkniete`,
+`zamkniete_w_sla`, `zgodnosc` w procentach albo `null`, `mediana_dni`), `razem` (`otwarte`, `po_sla`, `zamkniete`,
+`zgodnosc`, `niezweryfikowane`, `akceptacje`) i `trend` z sześciu miesięcy (`miesiac`, `otwarte`, `po_sla`, `zamkniete`,
+`zgodnosc`).
+
+`zasoby.systemy` to systemy projektu (strona Systemy): `id` (stały w węźle), `nazwa`, `typ` (`IT`, `OT`, `WWW`),
+`otwarte` i `niezweryfikowane` według ryzyka (otwarte to statusy otwarta, w naprawie i odroczona), `po_sla`,
+`najstarsze_wykrycie` i `kandydat_ryzyka`. `kandydat_ryzyka` jest `true`, gdy system ma otwartą albo niepotwierdzoną
+pozycję wysokiego ryzyka albo pozycję po terminie SLA: GRC zakłada wtedy albo aktualizuje ryzyko zasobu (klucz
+`wezel.id` + `projekt.id` + `systemy[].id`), a gdy flaga wróci do `false`, proponuje zamknięcie ryzyka. Poziom
+`ustalenia` dokłada `wlasciciel_biznesowy` i `wlasciciel_techniczny`, a każde ustalenie ma `zasob_id` (`null` bez
+systemu). `zasoby.otwarte_bez_systemu` to liczba otwartych pozycji nieprzypisanych do żadnego systemu.
+
 ## Sekcja `dostepnosc` (od 1.1.0)
 
 Liczby z monitora WCAG uzgodnione z GRC: `wersja_wcag`, `poziom`, `ostatnie_badanie` (`koniec` w ISO-8601 ze strefą

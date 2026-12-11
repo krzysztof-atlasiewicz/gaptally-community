@@ -352,6 +352,10 @@ ol.kreator li.ok .kr-nr{background:#11663a;color:#fff}
 code.polecenie{display:inline-block;padding:.3rem .5rem;user-select:all}
 .pasek-kreatora{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;background:var(--soft);border-radius:var(--r);padding:.55rem .9rem;margin:0 0 1rem}
 .zrzut-el{max-width:18rem;max-height:10rem;border:1px solid var(--line);margin-top:.3rem}
+.galeria{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem}
+.galeria figure{margin:0}
+.galeria .zrzut-el{max-width:100%;max-height:14rem}
+.galeria .kod{font-family:monospace;word-break:break-all}
 /* 1.1: dowód naprawy przy pozycji rejestru */
 fieldset#dowod{border:1px solid var(--line);border-radius:10px;padding:.6rem .8rem;margin:0;display:flex;flex-direction:column;gap:.5rem}
 fieldset#dowod legend{font-weight:700;padding:0 .3rem}

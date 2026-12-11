@@ -47,7 +47,7 @@ def zbuduj(projekt_id: int, poziom: str) -> dict:
                               "ORDER BY id DESC LIMIT 1", (projekt_id,)).fetchone()
         rej = con.execute("SELECT ryzyko, status, COUNT(*) n FROM rejestr WHERE projekt_id=? GROUP BY ryzyko, status",
                           (projekt_id,)).fetchall()
-        ustalenia = con.execute("SELECT id, nazwa, ryzyko, status, walidacja, plugin_id, cwe, wykryto, termin, "
+        ustalenia = con.execute("SELECT id, nazwa, ryzyko, status, walidacja, plugin_id, cwe, wykryto, termin, zasob_id, "
                                 "CASE WHEN status='niezweryfikowane' THEN przyczyna END przyczyna FROM rejestr "
                                 "WHERE projekt_id=? ORDER BY id", (projekt_id,)).fetchall() if poziom == "ustalenia" else []
     rejestr = {"razem": sum(r["n"] for r in rej), "otwarte": {k: 0 for k in RYZYKA}, "wedlug_statusu": {},
@@ -65,6 +65,7 @@ def zbuduj(projekt_id: int, poziom: str) -> dict:
                        "udane": sum(r["n"] for r in przebiegi if r["status"] == "zakonczony" and r["ocena"] == "zakonczony"),
                        "ostatni": dict(ostatni) if ostatni else None},
          "rejestr": rejestr}
+    d["sla"], d["zasoby"] = _sla_i_zasoby(projekt_id, poziom)
     # 1.1.0: sekcja „dostepnosc” (uzgodniona z GRC); 1.2.0: null, gdy moduł Dostępność nie jest zainstalowany
     d["dostepnosc"] = moduly.sekcja("dostepnosc", projekt_id)
     if poziom == "ustalenia":
@@ -74,6 +75,40 @@ def zbuduj(projekt_id: int, poziom: str) -> dict:
             x["przyczyna_niezweryfikowania"] = uslugi.kategoria_niezweryfikowania(x.pop("przyczyna"))  # 1.3.0: bez adresów
             d["ustalenia"].append(x)
     return d
+
+
+OTWARTE = ("otwarta", "w naprawie", "niezweryfikowane", "odroczona")
+
+
+def _sla_i_zasoby(projekt_id: int, poziom: str) -> tuple[dict, dict]:
+    """1.4.0: SLA projektu (bez adresów) i systemy z otwartymi podatnościami, z kandydatami na ryzyka zasobów w GRC."""
+    from . import raport_sla, zasoby
+    s = raport_sla.dane(projekt_id)
+    sla = {"miesiac": s["miesiac"], "stan_na": s["stan_na"], "dni": s["sla"],
+           "wedlug_ryzyka": {k: {x: v[x] for x in ("otwarte", "po_sla", "zamkniete", "zamkniete_w_sla", "zgodnosc", "mediana_dni")}
+                             for k, v in s["licz"].items()},
+           "razem": {x: s["razem"][x] for x in ("otwarte", "po_sla", "zamkniete", "zgodnosc", "niezweryfikowane", "akceptacje")},
+           "trend": [{x: m[x] for x in ("miesiac", "otwarte", "po_sla", "zamkniete", "zgodnosc")} for m in s["trend"]]}
+    po_sla = {x["system"]: x["po_sla"] for x in s["systemy"]}
+    with baza() as con:
+        licz = con.execute("SELECT zasob_id, ryzyko, status, COUNT(*) n, MIN(wykryto) najstarsze FROM rejestr WHERE projekt_id=? "
+                           "AND status IN (%s) GROUP BY zasob_id, ryzyko, status" % ",".join("?" * len(OTWARTE)),  # nosec B608 (stałe)
+                           (projekt_id, *OTWARTE)).fetchall()
+    lista, bez = [], 0
+    for z in zasoby.lista(projekt_id):
+        w = [r for r in licz if r["zasob_id"] == z["id"]]
+        otw = {k: sum(r["n"] for r in w if r["ryzyko"] == k and r["status"] != "niezweryfikowane") for k in RYZYKA}
+        nz = {k: sum(r["n"] for r in w if r["ryzyko"] == k and r["status"] == "niezweryfikowane") for k in RYZYKA}
+        poz = {"id": z["id"], "nazwa": z["nazwa"], "typ": z["typ"], "otwarte": otw, "niezweryfikowane": nz,
+               "po_sla": po_sla.get(z["nazwa"], 0), "najstarsze_wykrycie": min((r["najstarsze"] for r in w), default=None)}
+        # kandydat na ryzyko zasobu w GRC: otwarte albo niepotwierdzone wysokie, albo cokolwiek po terminie SLA
+        poz["kandydat_ryzyka"] = bool(otw["Wysokie"] or nz["Wysokie"] or poz["po_sla"])
+        if poziom == "ustalenia":
+            poz["wlasciciel_biznesowy"] = z.get("wlasciciel_biz") or None
+            poz["wlasciciel_techniczny"] = z.get("wlasciciel_tech") or None
+        lista.append(poz)
+    bez = sum(r["n"] for r in licz if not r["zasob_id"])
+    return sla, {"systemy": lista, "otwarte_bez_systemu": bez}
 
 
 def tresc(d: dict) -> bytes:

@@ -398,8 +398,24 @@ def _migracja_16(con):
         con.execute("ALTER TABLE czlonkowie_n RENAME TO czlonkowie")
 
 
+def _migracja_17(con):
+    """1.4.0: panel koordynatora – jednostki (węzły z kluczem podpisu) i najnowsze podsumowanie każdego ich projektu."""
+    con.execute("""CREATE TABLE IF NOT EXISTS jednostki (id INTEGER PRIMARY KEY, nazwa TEXT NOT NULL UNIQUE, wezel TEXT NOT NULL UNIQUE,
+      token TEXT NOT NULL, dodano TEXT NOT NULL, dodal TEXT NOT NULL, ostatnio TEXT, odebrano_razem INTEGER NOT NULL DEFAULT 0)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS podsumowania_jednostek (
+      jednostka_id INTEGER NOT NULL REFERENCES jednostki(id) ON DELETE CASCADE, projekt_id INTEGER NOT NULL,
+      projekt_nazwa TEXT NOT NULL, utworzono TEXT NOT NULL, odebrano TEXT NOT NULL, tresc TEXT NOT NULL,
+      PRIMARY KEY (jednostka_id, projekt_id))""")
+    # moduł Greenbone: zadania gvmd w projekcie z harmonogramem i stanem ostatniego skanu
+    con.execute("""CREATE TABLE IF NOT EXISTS greenbone_zadania (id INTEGER PRIMARY KEY, projekt_id INTEGER NOT NULL REFERENCES projekty(id),
+      task_id TEXT NOT NULL, nazwa TEXT NOT NULL, hosty TEXT, autoryzacja_id INTEGER NOT NULL, co_dni INTEGER NOT NULL DEFAULT 0,
+      godzina TEXT NOT NULL DEFAULT '02:00', nastepny TEXT, stan TEXT NOT NULL DEFAULT 'bezczynne', raport_gvm TEXT, uruchomiono TEXT,
+      uruchomil TEXT, ostatni_rdzen TEXT, ostatni_import TEXT, ostatni_wynik TEXT, ostatni_blad TEXT, dodal TEXT NOT NULL,
+      dodano TEXT NOT NULL, UNIQUE (projekt_id, task_id))""")
+
+
 MIGRACJE = [_migracja_1, _migracja_2, _migracja_3, _migracja_4, _migracja_5, _migracja_6, _migracja_7, _migracja_8,
-            _migracja_9, _migracja_10, _migracja_11, _migracja_12, _migracja_13, _migracja_14, _migracja_15, _migracja_16]
+            _migracja_9, _migracja_10, _migracja_11, _migracja_12, _migracja_13, _migracja_14, _migracja_15, _migracja_16, _migracja_17]
 WERSJA_SCHEMATU = len(MIGRACJE)
 
 

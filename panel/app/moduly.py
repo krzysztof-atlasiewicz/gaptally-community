@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 LOG = logging.getLogger("gaptally.moduly")
 GRUPA = "gaptally.moduly"
-WBUDOWANE = ("mod_dostepnosc", "mod_ksc", "mod_radar", "mod_rozpoznanie")
+WBUDOWANE = ("mod_dostepnosc", "mod_greenbone", "mod_koordynator", "mod_ksc", "mod_radar", "mod_rozpoznanie")
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,7 @@ class Modul:
     krok_w_tle: str | None = None             # "plik:funkcja()" – w wątku pracy w tle
     sekcje: dict = field(default_factory=dict)  # nazwa sekcji podsumowania -> "plik:funkcja(projekt_id)"
     uslugi: dict = field(default_factory=dict)  # nazwa usługi dla rdzenia -> "plik:funkcja"
+    kontrole: str | None = None               # "plik:funkcja()" – lista kontroli dla monitoringu (1.4.0)
     pakiet: str = __package__ or "app"
 
 
@@ -100,6 +101,21 @@ def synchronizuj(stan: dict) -> None:
 
 def kroki_w_tle() -> list:
     return [_rozwiaz(m, m.krok_w_tle) for m in AKTYWNE if m.krok_w_tle]
+
+
+def kontrole() -> list[dict]:
+    """Kontrole monitoringu od modułów; błąd modułu to kontrola ze stanem „błąd”, nie wyjątek w rdzeniu."""
+    wynik = []
+    for m in AKTYWNE:
+        if not m.kontrole:
+            continue
+        try:
+            wynik.extend(_rozwiaz(m, m.kontrole)())
+        except Exception as e:  # noqa: BLE001
+            LOG.exception("Kontrola modułu %s", m.id)
+            wynik.append({"klucz": "modul_" + m.id, "nazwa": m.nazwa, "stan": "błąd", "opis": "Kontrola modułu nie działa: %s" % str(e)[:150],
+                          "wartosc": None})
+    return wynik
 
 
 def sekcja(nazwa: str, projekt_id: int):

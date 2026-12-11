@@ -6,6 +6,8 @@ Zasady są w [LICENCJA.md](../LICENCJA.md). Tu jest wykaz plików modułów na l
 | Moduł | Pliki |
 | --- | --- |
 | Dostępność z monitorem WCAG | panel/app/mod_dostepnosc.py, panel/app/dostepnosc.py, panel/app/monitor_wcag.py, panel/app/wcag_reczne.py, panel/app/trasy/dostepnosc.py, szablony dostepnosc*.html i pomoc/dostepnosc.html, moduly/wcag/ |
+| Skany Greenbone z panelu (od 1.4.0) | panel/app/mod_greenbone.py, panel/app/gmp.py, panel/app/greenbone_zadania.py, panel/app/trasy/greenbone.py, szablon greenbone.html i pomoc/greenbone.html |
+| Panel koordynatora (od 1.4.0) | panel/app/mod_koordynator.py, panel/app/koordynator.py, panel/app/trasy/koordynator.py, szablon koordynator.html i pomoc/koordynator.html |
 | Raport KSC/NIS2 i lekcje | panel/app/mod_ksc.py, panel/app/raport_ksc.py, panel/app/lekcje.py, panel/app/trasy/ksc.py, szablony raport_ksc*.html i lekcj*.html |
 | Priorytety CVE z Radaru | panel/app/mod_radar.py, panel/app/radar.py, panel/app/trasy/radar.py, szablony radar*.html i pomoc/radar.html, tools/radar-migawka.py, panel/tests/radar-migawka.json |
 | Rozpoznanie (Harvester) | panel/app/mod_rozpoznanie.py, panel/app/rozpoznanie.py, panel/app/trasy/rozpoznanie.py, szablony rozpoznanie*.html i pomoc/rozpoznanie.html, moduly/harvester/, tools/synchronizuj-moduly.sh |

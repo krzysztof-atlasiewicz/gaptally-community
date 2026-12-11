@@ -76,6 +76,9 @@ Plik należy do roota z grupą konta panelu (0640). Po zmianie: `sudo gaptally p
 | `GTZ_LDAP_URL`, `_STARTTLS`, `_CA`, `_BAZA`, `_KONTO`, `_HASLO`, `_UPN`, `_FILTR`, `_NAZWA`, `_ADMIN`, `_OPERATOR`, `_PODGLAD` | logowanie kontem domenowym LDAP/Active Directory (od 1.3.0), opis w `panel/app/ldap_ad.py`; konta z hasłem lokalnym logują się nim | brak LDAP |
 | `GTZ_SIEM_URL`, `GTZ_SIEM_TOKEN`, `GTZ_SIEM_SYSLOG`, `GTZ_SIEM_CA`, `GTZ_SIEM_OD` | eksport dziennika zdarzeń do SIEM (od 1.3.0), opis w `docs/siem.md` | brak eksportu |
 | `GTZ_ZAP_MAKS_DNI`, `GTZ_GREENBONE_MAKS_DNI` | po ilu dniach bez aktualizacji obrazu ZAP albo bez nowego raportu Greenbone monitoring zgłasza „uwaga” (od 1.3.0) | 60, 35 |
+| `GTZ_KOORDYNATOR_MAKS_DNI` | moduł Panel koordynatora (od 1.4.0): po ilu dniach bez podsumowania jednostka jest „nieaktualna” | 8 |
+| `GTZ_GREENBONE_URL`, `_LOGIN`, `_HASLO`, `_CA`, `_FEED_MAKS_DNI`, `_BEZ_TLS` | moduł Skany Greenbone (od 1.4.0): połączenie GMP z gvmd (`tls://host:9390`), wiek feedu NVT dla monitoringu; opis w `panel/app/gmp.py` | brak |
+| `GTZ_ZRODLO_URL` | adres kodu źródłowego w stopce (AGPL-3.0 art. 13), dla zmienionych wersji rdzenia | repozytorium gaptally-community |
 | `GTZ_HOSTY_DODATKOWE` | dodatkowe hosty dozwolone dla webhooków i Jira | lista wbudowana |
 | `GTZ_METRYKI_TOKEN` | token (16+ znaków) do `/metryki` (Prometheus) | wyłączone |
 | `GTZ_DYSK_UWAGA_GB`, `GTZ_DYSK_BLAD_GB`, `GTZ_KOPIA_MAX_DNI`, `GTZ_MONITORING_CO` | progi monitoringu | 5, 2, 7, 300 |

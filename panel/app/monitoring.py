@@ -178,6 +178,8 @@ def kontrole(wersja_panelu: str) -> list[dict]:
         wynik.append(_k("swiezosc_greenbone", "Świeżość wyników Greenbone", "uwaga" if dni > maks else "ok",
                         "Ostatni raport Greenbone zaimportowano %d dni temu%s." % (dni, "; brak nowszego skanu, stan podatności może być "
                                                                                      "nieaktualny" if dni > maks else ""), dni))
+    from . import moduly
+    wynik.extend(moduly.kontrole())  # 1.4.0: kontrole modułów (np. jednostki koordynatora bez danych)
     from . import sso
     k = sso.konfig()
     if k:

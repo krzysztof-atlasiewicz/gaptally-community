@@ -48,7 +48,7 @@ STAN = {"skan": None, "aktualizacja": None, "obrazy": {"biezacy": "sha256:aa", "
         "dozwolone_cele": [URL], "max_minut": {"pasywny": 30, "aktywny": 95}}
 
 
-ZDROWIE = {"wersja_wykonawcy": "1.3.0", "dziala_s": 3600, "docker": {"ok": True, "wersja": "27.0", "blad": None},
+ZDROWIE = {"wersja_wykonawcy": "1.4.0", "dziala_s": 3600, "docker": {"ok": True, "wersja": "27.0", "blad": None},
            "dysk_dane": {"sciezka": "/opt", "razem": 100 * 1024 ** 3, "wolne": 50 * 1024 ** 3},
            "dysk_docker": {"sciezka": "/var/lib/docker", "razem": 100 * 1024 ** 3, "wolne": 50 * 1024 ** 3},
            "pamiec": {"razem": 12 * 1024 ** 3, "dostepna": 6 * 1024 ** 3}, "obciazenie": [0.1, 0.1, 0.1],
@@ -1550,10 +1550,10 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     admin.post("/projekty/1/webhooki", data={"nazwa": "Dyżur", "rodzaj": "json", "url": baza_url + "/dyzur",
                                              "sekret": "sekret-monitoringu-0123", "zdarzenia": ["monitoring"], "csrf": admin.csrf})
     n = len(hak.ODEBRANE)
-    assert monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.3.0")) == []      # bez zmian: bez alarmu
+    assert monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.4.0")) == []      # bez zmian: bez alarmu
     monkeypatch.setitem(ZDROWIE, "dysk_dane", dict(ZDROWIE["dysk_dane"], wolne=int(1.5 * 1024 ** 3)))
     monkeypatch.setitem(ZDROWIE, "wersja_wykonawcy", "0.8.0")
-    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.3.0"))
+    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.4.0"))
     assert {(z["klucz"], z["stan"]) for z in zmiany} == {("dysk_dane", "błąd"), ("wykonawca", "uwaga")}
     for _ in range(50):
         if len(hak.ODEBRANE) > n:
@@ -1568,7 +1568,7 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     assert "Monitoring:" not in oper.get("/").text
     # powrót do normy: alarm o zmianie na ok
     monkeypatch.setitem(ZDROWIE, "dysk_dane", dict(ZDROWIE["dysk_dane"], wolne=50 * 1024 ** 3))
-    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.3.0"))
+    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.4.0"))
     assert ("dysk_dane", "ok") in {(z["klucz"], z["stan"]) for z in zmiany}
     # wykonawca niedostępny
     from app.wykonawca import BladWykonawcy
@@ -1576,7 +1576,7 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     def _brak(*a, **k):
         raise BladWykonawcy("Brak połączenia z wykonawcą poleceń (test).")
     monkeypatch.setattr(monitoring, "wywolaj", _brak)
-    lista = monitoring.kontrole("1.3.0")
+    lista = monitoring.kontrole("1.4.0")
     assert lista[0]["klucz"] == "wykonawca" and lista[0]["stan"] == "błąd" and monitoring.ogolny(lista) == "błąd"
     monkeypatch.undo()
     monkeypatch.setenv("GTZ_HOSTY_HTTP", "127.0.0.1")
@@ -1588,12 +1588,12 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     assert c.get("/metryki", headers={"Authorization": "Bearer zly-token-0123456789"}).status_code == 401
     r = c.get("/metryki", headers={"Authorization": "Bearer token-metryk-0123456789"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
-    assert 'gtz_info{wersja="1.3.0"} 1' in r.text and 'gtz_kontrola_stan{kontrola="dysk_dane"} 0' in r.text
+    assert 'gtz_info{wersja="1.4.0"} 1' in r.text and 'gtz_kontrola_stan{kontrola="dysk_dane"} 0' in r.text
     assert "gtz_wykonawca_dostepny 1" in r.text and 'gtz_dysk_wolne_bajty{wolumen="dane"}' in r.text
     # obieg w tle: nie częściej niż GTZ_MONITORING_CO
     monkeypatch.setenv("GTZ_MONITORING_CO", "300")
     monitoring._OSTATNIO["czas"] = 0.0
-    assert monitoring.krok("1.3.0", teraz=1000.0) is not None and monitoring.krok("1.3.0", teraz=1100.0) is None
+    assert monitoring.krok("1.4.0", teraz=1000.0) is not None and monitoring.krok("1.4.0", teraz=1100.0) is None
     with baza() as con:
         assert con.execute("SELECT COUNT(*) FROM dziennik WHERE akcja='monitoring: zmiana stanu'").fetchone()[0] >= 2
         con.execute("DELETE FROM webhooki")
@@ -1658,7 +1658,7 @@ def test_zgloszenie_z_zrzutem_i_plikami():
         pl = con.execute("SELECT * FROM zgloszenia_pliki WHERE zgloszenie_id=? ORDER BY id", (zid,)).fetchall()
         diag = json.loads(con.execute("SELECT diagnostyka FROM zgloszenia WHERE id=?", (zid,)).fetchone()[0])
     assert [p["zrzut"] for p in pl] == [1, 0, 0] and pl[0]["typ"] == "image/png" and pl[1]["typ"] == "application/octet-stream"
-    assert diag["strona"] == "/skan" and diag["wersja_panelu"] == "1.3.0" and "haslo" not in json.dumps(diag)
+    assert diag["strona"] == "/skan" and diag["wersja_panelu"] == "1.4.0" and "haslo" not in json.dumps(diag)
     obraz = c.get("/zgloszenia/%d/pliki/%d" % (zid, pl[0]["id"]))
     assert obraz.headers["content-type"] == "image/png" and obraz.headers["x-content-type-options"] == "nosniff"
     assert obraz.headers["content-disposition"].startswith("inline")
@@ -2840,6 +2840,24 @@ def test_dostepnosc_badanie_i_lista_kontrolna():
     dj = oper.get("/dostepnosc/deklaracja.json").json()
     assert dj["status"] == "częściowo zgodna" and dj["dane"]["podmiot"] == "Gmina Testowa"
     assert dj["niespelnione"][0]["kryterium"] == "1.1.1" and "Logo" in dj["niespelnione"][0]["opis"]
+    # 1.4.0: zrzuty naruszeń według reguły i gotowość deklaracji do publikacji na BIP
+    g = widz.get("/dostepnosc/%d/galeria" % bid).text
+    assert 'id="g-image-alt"' in g and 'src="/dostepnosc/%d/dowody/strona-001-e01.png"' % bid in g
+    assert 'id="g-image-alt"' not in widz.get("/dostepnosc/%d/galeria?waga=minor" % bid).text
+    t = oper.get("/dostepnosc").text
+    assert "nie jest jeszcze gotowa do publikacji" in t and "brak: telefon kontaktowy" in t and "kryteria bez decyzji audytora" in t
+    from app import dostepnosc as _d
+    pelne = {"podmiot": "Gmina Testowa", "strona": URL, "nazwa_strony": "strona Gminy Testowej", "data_publikacji": "2020-01-15", "data_aktualizacji": "2026-11-30",
+             "data_przegladu": "2026-12-01", "koordynator": "Jan Kowalski", "kontakt_email": "dostepnosc@gmina.test",
+             "kontakt_tel": "+48 77 000 00 00", "architektura": "Wejście bez progów, winda."}
+    _d.zapisz_deklaracje(1, pelne, "test")
+    oc = {"w_" + nr: "spelnione" for nr, *_ in _d.kryteria_dla(_d.standard(1))}
+    oc.update({"w_1.1.1": "niespelnione", "u_1.1.1": "Logo i ikony bez tekstu alternatywnego.", "csrf": oper.csrf})
+    oper.post("/dostepnosc/oceny", data=oc)
+    assert _d.gotowosc_deklaracji(1)["gotowa"] and "gotowa do publikacji na BIP" in oper.get("/dostepnosc").text
+    f = widz.get("/dostepnosc/deklaracja-bip.html").text
+    assert f.startswith('<div id="a11y-deklaracja"') and "<html" not in f and "<body" not in f and 'id="a11y-status"' in f
+    assert '<span id="a11y-data-przeglad">2026-12-01</span>' in f and "[uzupełnij]" not in f
     p = widz.get("/dostepnosc/raport.pdf")
     assert p.status_code == 200 and p.content[:5] == b"%PDF-"
     x = oper.get("/dostepnosc/raport.docx")
@@ -3722,10 +3740,10 @@ def dostepnosc_pobierz(bid):
 
 
 # ------------------------------------------------------------------ 1.2.0: moduły i rdzeń bez nich
-@wymaga("dostepnosc", "ksc", "radar", "rozpoznanie")
+@wymaga("dostepnosc", "greenbone", "koordynator", "ksc", "radar", "rozpoznanie")
 def test_moduly_wbudowane_aktywne():
     from app import moduly, pomoc
-    assert {m.id for m in moduly.AKTYWNE} == {"dostepnosc", "ksc", "radar", "rozpoznanie"}
+    assert {m.id for m in moduly.AKTYWNE} == {"dostepnosc", "greenbone", "koordynator", "ksc", "radar", "rozpoznanie"}
     assert all(m.licencja == "LicenseRef-GapTally-Jedna-Instalacja" for m in moduly.AKTYWNE)
     assert {"dostepnosc", "radar", "rozpoznanie"} <= set(pomoc.TYTULY)
     assert moduly.cve_karta("CVE-2021-44228").startswith("https://radarpodatnosci.pl/")
@@ -4180,3 +4198,208 @@ def test_govtech_t08_swiezosc_silnikow_alarm(monkeypatch):
 def test_stopka_odnosnik_do_kodu_zrodlowego_agpl():
     t = klient("widz").get("/rejestr").text
     assert "kod źródłowy rdzenia (AGPL-3.0)" in t and 'href="https://github.com/' in t
+
+
+def test_podsumowanie_sla_i_systemy_dla_grc():
+    from app import podsumowanie
+    with baza() as con:
+        con.execute("INSERT INTO zasoby (projekt_id, nazwa, typ, wlasciciel_biz, wzorce) VALUES (1, 'SCADA wodociągu', 'OT', 'Kierownik stacji', '[\"10.77.0.\"]')")
+        zid = con.execute("SELECT id FROM zasoby WHERE nazwa='SCADA wodociągu'").fetchone()["id"]
+        con.execute("INSERT INTO rejestr (wykryto, cel, nazwa, plugin_id, ryzyko, url, metoda, parametr, status, walidacja, projekt_id) "
+                    "VALUES ('2026-10-01T10:00:00+00:00','10.77.0.5','Stary Modbus','grc1','Wysokie','10.77.0.5 502/tcp','','','otwarta','potwierdzona',1)")
+    d = podsumowanie.zbuduj(1, "stan")
+    s = next(x for x in d["zasoby"]["systemy"] if x["id"] == zid)
+    assert s["typ"] == "OT" and s["otwarte"]["Wysokie"] == 1 and s["kandydat_ryzyka"] and s["po_sla"] >= 1
+    assert "wlasciciel_biznesowy" not in s and "10.77" not in json.dumps(d["zasoby"]) + json.dumps(d["sla"])
+    assert d["sla"]["dni"]["Wysokie"] and set(d["sla"]["wedlug_ryzyka"]) == {"Wysokie", "Średnie", "Niskie", "Informacyjne"}
+    d = podsumowanie.zbuduj(1, "ustalenia")
+    assert next(x for x in d["zasoby"]["systemy"] if x["id"] == zid)["wlasciciel_biznesowy"] == "Kierownik stacji"
+    assert next(u for u in d["ustalenia"] if u["plugin_id"] == "grc1")["zasob_id"] == zid
+    with baza() as con:
+        con.execute("DELETE FROM rejestr WHERE plugin_id='grc1'")
+        con.execute("DELETE FROM zasoby WHERE id=?", (zid,))
+
+
+@wymaga("koordynator")
+def test_panel_koordynatora_odbior_i_wspolny_sla():
+    import hashlib as _h
+    import hmac as _hm
+    from app import koordynator, monitoring, podsumowanie
+    admin, widz = klient("admin"), klient("widz")
+    assert widz.get("/koordynator").status_code == 403
+    t = admin.post("/koordynator/jednostki", data={"nazwa": "Wodociągi", "wezel": "wodociagi", "csrf": admin.csrf}).text
+    token = re.search(r'value="([A-Za-z0-9_-]{40,})" size="50" aria-label="Klucz jednostki"', t).group(1)
+    assert "GTZ_KONSOLA_TOKEN" in t
+    with baza() as con:
+        assert token not in con.execute("SELECT token FROM jednostki WHERE wezel='wodociagi'").fetchone()["token"]  # zaszyfrowany
+    admin.post("/koordynator/jednostki", data={"nazwa": "Ciepłownia", "wezel": "cieplo", "csrf": admin.csrf})
+    # podsumowanie węzła „wodociagi” (zbudowane przez ten sam panel, z podmienionym węzłem)
+    d = podsumowanie.zbuduj(1, "stan")
+    d["wezel"]["id"] = "wodociagi"
+    d["rejestr"]["otwarte"]["Wysokie"] = 3
+    d["sla"]["wedlug_ryzyka"]["Wysokie"].update({"po_sla": 2, "zamkniete": 4, "zamkniete_w_sla": 3})
+    dane = podsumowanie.tresc(d)
+    ok_h = {"X-Gaptally-Kontrakt": "gaptally-podsumowanie/1", "X-Gaptally-Wezel": "wodociagi",
+            "X-Gaptally-Podpis": "sha256=" + _hm.new(token.encode(), dane, _h.sha256).hexdigest(), "Content-Type": "application/json"}
+    anon = TestClient(app)
+    assert anon.post("/api/konsola/podsumowanie", content=dane, headers=dict(ok_h, **{"X-Gaptally-Podpis": "sha256=" + "0" * 64})).status_code == 401
+    assert anon.post("/api/konsola/podsumowanie", content=dane, headers=dict(ok_h, **{"X-Gaptally-Wezel": "cieplo"})).status_code == 401
+    r = anon.post("/api/konsola/podsumowanie", content=dane, headers=ok_h)
+    assert r.status_code == 200 and r.json()["zapisano"] is True
+    # starsze podsumowanie nie nadpisuje nowszego
+    d2 = json.loads(dane)
+    d2["utworzono"] = "2020-01-01T00:00:00+00:00"
+    d2["rejestr"]["otwarte"]["Wysokie"] = 99
+    dane2 = podsumowanie.tresc(d2)
+    r = anon.post("/api/konsola/podsumowanie", content=dane2, headers=dict(ok_h, **{"X-Gaptally-Podpis": "sha256=" + _hm.new(token.encode(), dane2, _h.sha256).hexdigest()}))
+    assert r.status_code == 200 and r.json()["zapisano"] is False
+    z = koordynator.zestawienie()
+    w = next(j for j in z["jednostki"] if j["wezel"] == "wodociagi")
+    assert w["otwarte"]["Wysokie"] == 3 and w["po_sla"]["Wysokie"] == 2 and w["stan"] == "ok"
+    assert next(j for j in z["jednostki"] if j["wezel"] == "cieplo")["stan"] == "brak danych"
+    assert z["jednostki"][0]["wezel"] == "cieplo"  # najpierw jednostka bez danych
+    k = next(x for x in monitoring.kontrole("t") if x["klucz"] == "koordynator")
+    assert k["stan"] == "uwaga" and "Ciepłownia" in k["opis"]
+    t = admin.get("/koordynator").text
+    assert "Wodociągi" in t and "brak danych" in t and token not in t
+    assert admin.get("/koordynator.pdf").content[:4] == b"%PDF" and "Wodociągi" in admin.get("/koordynator.csv").content.decode("utf-8-sig")
+    jid = next(j["id"] for j in koordynator.jednostki() if j["wezel"] == "cieplo")
+    admin.post("/koordynator/jednostki/%d/usun" % jid, data={"csrf": admin.csrf})
+    assert all(j["wezel"] != "cieplo" for j in koordynator.jednostki())
+    with baza() as con:
+        assert con.execute("SELECT COUNT(*) FROM dziennik WHERE akcja='odmowa podsumowania jednostki'").fetchone()[0] >= 2
+
+
+@wymaga("greenbone")
+def test_skany_greenbone_z_panelu_autoryzacja_import_retest(monkeypatch):
+    import socketserver as _ss
+    from xml.etree import ElementTree as ET
+    from app import greenbone_zadania as gz, monitoring
+    from app.czas import teraz_utc
+    TASK, TGT = "11111111-2222-3333-4444-555555555555", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    R1, R2, R3 = ("99999999-0000-0000-0000-00000000000%d" % i for i in (1, 2, 3))
+    S = {"stan": "Done", "hosty": "10.66.0.5, 10.66.0.6", "raporty": {}, "starty": 0, "stopy": 0, "rid": [R1, R2, R3],
+         "ostatni": "", "feed": "202612110600"}
+
+    def odp(el):
+        tag = el.tag
+        if tag == "authenticate":
+            ok = el.findtext("credentials/username") == "gtz" and el.findtext("credentials/password") == "tajne"
+            return '<authenticate_response status="%s" status_text="x"/>' % ("200" if ok else "400")
+        if tag == "get_tasks":
+            return ('<get_tasks_response status="200"><task id="%s"><name>Serwery wodociągu</name><status>%s</status><progress>-1</progress>'
+                    '<target id="%s"/><last_report><report id="%s"/></last_report></task></get_tasks_response>' % (TASK, S["stan"], TGT, S["ostatni"]))
+        if tag == "get_targets":
+            return '<get_targets_response status="200"><target id="%s"><hosts>%s</hosts><exclude_hosts/></target></get_targets_response>' % (TGT, S["hosty"])
+        if tag == "start_task":
+            S["starty"] += 1
+            S["stan"], S["ostatni"] = "Running", S["rid"].pop(0)
+            return '<start_task_response status="202"><report_id>%s</report_id></start_task_response>' % S["ostatni"]
+        if tag == "stop_task":
+            S["stopy"] += 1
+            S["stan"] = "Stopped"
+            return '<stop_task_response status="202"/>'
+        if tag == "get_reports":
+            tresc = S["raporty"][el.get("report_id")].decode().split("?>", 1)[1]
+            return '<get_reports_response status="200" status_text="OK">%s</get_reports_response>' % tresc
+        if tag == "get_feeds":
+            return '<get_feeds_response status="200"><feed><type>NVT</type><name>Greenbone Community Feed</name><version>%s</version></feed></get_feeds_response>' % S["feed"]
+        return '<%s_response status="400" status_text="nieznane"/>' % tag
+
+    class Gvmd(_ss.StreamRequestHandler):
+        def handle(self):
+            while True:
+                p, g = ET.XMLPullParser(events=("start", "end")), 0
+                while True:
+                    ch = self.request.recv(65536)
+                    if not ch:
+                        return
+                    p.feed(ch)
+                    gotowe = None
+                    for ev, el in p.read_events():
+                        g += 1 if ev == "start" else -1
+                        if ev == "end" and g == 0:
+                            gotowe = el
+                    if gotowe is not None:
+                        self.request.sendall(odp(gotowe).encode())
+                        break
+
+    srv = _ss.ThreadingTCPServer(("127.0.0.1", 0), Gvmd)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("GTZ_GREENBONE_URL", "tcp://127.0.0.1:%d" % srv.server_address[1])
+    monkeypatch.setenv("GTZ_GREENBONE_BEZ_TLS", "1")
+    monkeypatch.setenv("GTZ_GREENBONE_LOGIN", "gtz")
+    monkeypatch.setenv("GTZ_GREENBONE_HASLO", "tajne")
+    teraz = teraz_utc()
+    with baza() as con:
+        for cel, tryb in (("10.66.0.0/24", "aktywny"), ("10.66.0.0/24", "pasywny")):
+            con.execute("INSERT INTO autoryzacje (cel, tryb, od, do, dokument, zatwierdzil, utworzyl, utworzono, projekt_id) VALUES (?,?,?,?,?,?,?,?,1)",
+                        (cel, tryb, (teraz - dt.timedelta(hours=1)).isoformat(), (teraz + dt.timedelta(hours=3)).isoformat(), "z.pdf", "Wójt", "admin", teraz.isoformat()))
+        akt, pas = [r["id"] for r in con.execute("SELECT id FROM autoryzacje WHERE cel='10.66.0.0/24' ORDER BY id DESC LIMIT 2")][::-1]
+    oper, widz = klient("oper"), klient("widz")
+    assert "Serwery wodociągu" in oper.get("/greenbone").text
+    assert widz.post("/greenbone/zadania", data={"task_id": TASK, "autoryzacja": akt, "csrf": widz.csrf}).status_code == 403
+    oper.post("/greenbone/zadania", data={"task_id": TASK, "autoryzacja": pas, "co_dni": "7", "godzina": "03:00", "csrf": oper.csrf})
+    z = gz.lista(1)[0]
+    assert z["hosty"] == "10.66.0.5, 10.66.0.6" and z["nastepny"]
+    # autoryzacja pasywna i host spoza celu: bez startu
+    assert "wymaga autoryzacji skanu aktywnego" in oper.post("/greenbone/zadania/%d/start" % z["id"], data={"csrf": oper.csrf}).text
+    with baza() as con:
+        con.execute("UPDATE greenbone_zadania SET autoryzacja_id=? WHERE id=?", (akt, z["id"]))
+    S["hosty"] = "10.66.0.5, 10.77.0.1"
+    assert "spoza celu autoryzacji" in oper.post("/greenbone/zadania/%d/start" % z["id"], data={"csrf": oper.csrf}).text
+    S["hosty"] = "10.66.0.0/28"
+    assert S["starty"] == 0
+    # pierwszy skan: start, koniec, import do rejestru
+    oper.post("/greenbone/zadania/%d/start" % z["id"], data={"csrf": oper.csrf})
+    assert S["starty"] == 1 and gz.lista(1)[0]["stan"] == "uruchomione"
+    W = [("10.66.0.5", "443/tcp", "1.3.6.1.4.1.25623.1.99.1", "Stary OpenSSL", "High", "7.5"),
+         ("10.66.0.6", "22/tcp", "1.3.6.1.4.1.25623.1.99.2", "SSH z hasłem", "Medium", "5.0")]
+    S["raporty"][R1] = _gb_xml("2026-12-20T09:00:00Z", "Done", W, ["10.66.0.5", "10.66.0.6"])
+    S["stan"] = "Done"
+    assert gz.krok(wymus=True) and gz.lista(1)[0]["stan"] == "bezczynne"
+    with baza() as con:
+        st = {r["plugin_id"]: r["status"] for r in con.execute("SELECT plugin_id, status FROM rejestr WHERE plugin_id LIKE 'greenbone:%.99.%'")}
+    assert st == {"greenbone:1.3.6.1.4.1.25623.1.99.1": "otwarta", "greenbone:1.3.6.1.4.1.25623.1.99.2": "otwarta"}
+    # drugi skan przerwany i bez jednego wyniku: retest daje „niezweryfikowane”, nie zamknięcie
+    oper.post("/greenbone/zadania/%d/start" % z["id"], data={"csrf": oper.csrf})
+    S["raporty"][R2] = _gb_xml("2026-12-21T09:00:00Z", "Interrupted", W[:1], ["10.66.0.5", "10.66.0.6"])
+    S["stan"] = "Interrupted"
+    gz.krok(wymus=True)
+    with baza() as con:
+        assert con.execute("SELECT status FROM rejestr WHERE plugin_id='greenbone:1.3.6.1.4.1.25623.1.99.2'").fetchone()["status"] == "niezweryfikowane"
+    assert "niezweryfikowane 1" in gz.lista(1)[0]["ostatni_wynik"]
+    # ten sam raport drugi raz: bez ponownego importu
+    with baza() as con:
+        con.execute("UPDATE greenbone_zadania SET stan='uruchomione' WHERE id=?", (z["id"],))
+    gz.krok(wymus=True)
+    assert "raport już był w panelu" in gz.lista(1)[0]["ostatni_wynik"]
+    # koniec okna w trakcie skanu: zatrzymanie w Greenbone
+    S["stan"] = "Done"
+    oper.post("/greenbone/zadania/%d/start" % z["id"], data={"csrf": oper.csrf})
+    with baza() as con:
+        con.execute("UPDATE autoryzacje SET do=? WHERE id=?", ((teraz - dt.timedelta(minutes=1)).isoformat(), akt))
+    gz.krok(wymus=True)
+    assert S["stopy"] == 1
+    # harmonogram bez ważnej autoryzacji: pominięty z powodem, termin przesunięty
+    with baza() as con:
+        con.execute("UPDATE greenbone_zadania SET stan='bezczynne', nastepny=? WHERE id=?", ((teraz - dt.timedelta(minutes=5)).isoformat(), z["id"]))
+    starty = S["starty"]
+    gz.krok(wymus=True)
+    z2 = gz.lista(1)[0]
+    assert S["starty"] == starty and "pominięto start z harmonogramu" in z2["ostatni_blad"] and z2["nastepny"] > teraz.isoformat()
+    # monitoring: połączenie i świeżość feedu
+    k = {x["klucz"]: x for x in monitoring.kontrole("t")}
+    assert k["greenbone_gmp"]["stan"] == "ok" and k["greenbone_feed"]["stan"] == "ok"
+    S["feed"] = "202601010000"
+    assert next(x for x in monitoring.kontrole("t") if x["klucz"] == "greenbone_feed")["stan"] == "uwaga"
+    monkeypatch.setenv("GTZ_GREENBONE_HASLO", "zle")
+    assert next(x for x in monitoring.kontrole("t") if x["klucz"] == "greenbone_gmp")["stan"] == "błąd"
+    # cel autoryzacji jako adres URL hosta; zakres od-do odrzucony
+    a = {"cel": "https://10.66.0.5:8443/app/", "tryb": "aktywny", "uniewazniona": None}
+    assert gz.hosty_objete(a, ["10.66.0.5"])[0] and not gz.hosty_objete(a, ["10.66.0.6"])[0]
+    assert "zakres" in gz.hosty_objete({"cel": "10.66.0.0/24"}, ["10.66.0.1-10.66.0.9"])[1]
+    srv.shutdown()
+    with baza() as con:
+        con.execute("DELETE FROM greenbone_zadania")
