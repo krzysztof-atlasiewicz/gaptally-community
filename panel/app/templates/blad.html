@@ -1,0 +1,4 @@
+{% extends "baza.html" %}{% block tytul %}Błąd {{ kod }}{% endblock %}
+{% block tresc %}
+<section class="karta waska"><h1>{{ {403: 'Brak uprawnień', 404: 'Nie znaleziono'}.get(kod, 'Błąd ' ~ kod) }}</h1><p>{{ opis }}</p><p class="przyciski"><a class="przycisk" href="/">Wróć na pulpit</a>{% if u %} <a class="przycisk drugi" href="/zgloszenie?strona={{ (sciezka or '/')|urlencode }}&amp;kod={{ kod }}">Zgłoś ten problem</a>{% endif %} <a class="przycisk drugi" href="/pomoc/blokady">Dlaczego coś jest zablokowane?</a></p></section>
+{% endblock %}

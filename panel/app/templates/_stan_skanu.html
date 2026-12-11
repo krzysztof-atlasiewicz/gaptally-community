@@ -1,0 +1,7 @@
+{% set s = st.skan %}
+{% if st.blad %}<div class="komunikat blad" role="alert">Brak połączenia z wykonawcą poleceń: {{ st.blad }} Start i stop skanu są niedostępne. Sprawdź usługę <code>gaptally-wykonawca</code> na serwerze.</div>
+{% elif s and s.status == 'trwa' and s.obcy %}
+<div class="ostrzezenie"><strong>Skaner jest zajęty przez przebieg innego projektu</strong> · zwolni się najpóźniej {{ lokalny(s.stop_o) }} ({{ s.stop_o|wzgledny }}). Start w tym projekcie będzie możliwy po jego zakończeniu; możesz go zaplanować w kolejce.</div>
+{% elif s and s.status == 'trwa' %}
+<div class="ostrzezenie"><strong>Trwa przebieg {{ s.przebieg }} ({{ s.plan }})</strong> od {{ lokalny(s.start) }} · obowiązkowe zatrzymanie najpóźniej {{ lokalny(s.stop_o) }} ({{ s.stop_o|wzgledny }}) · cel {{ s.cel|join(', ') }}</div>
+{% endif %}

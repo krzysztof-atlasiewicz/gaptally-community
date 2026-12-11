@@ -1,0 +1,19 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<dl>
+<dt>Autoryzacja</dt><dd>Zapis pisemnej zgody klienta: cel, tryb, okno czasowe, dokument. Bez ważnej autoryzacji nie ma skanu.</dd>
+<dt>Cel</dt><dd>Aplikacja WWW do skanowania, z nazwą, adresem startowym i zakresem.</dd>
+<dt>Dozwolone cele</dt><dd>Lista prefiksów w konfiguracji wykonawcy na serwerze. Ostateczna granica, której panel nie może zmienić.</dd>
+<dt>Okno</dt><dd>Przedział czasu z autoryzacji, w którym wolno skanować.</dd>
+<dt>Plan</dt><dd>Plik planu automatyzacji ZAP (YAML): zadania, limity, zakres. Pasywny – bez ataków; aktywny – z ładunkami testowymi.</dd>
+<dt>Profil</dt><dd>Wariant planu: Standardowy, Szybki albo API (OpenAPI).</dd>
+<dt>Przebieg</dt><dd>Jedno uruchomienie planu, z logiem, raportami i oceną.</dd>
+<dt>Skan</dt><dd>Badanie celu skanerem ZAP: pasywny (tylko obserwacja ruchu) albo aktywny (z ładunkami testowymi). Każde uruchomienie skanu to osobny przebieg.</dd>
+<dt>Straż zakresu</dt><dd>Ostatnie wyłączenie w planie, które odcina wszystko spoza prefiksu. Panel dopisuje ją sam, a wykonawca sprawdza.</dd>
+<dt>Wykonawca poleceń</dt><dd>Usługa na serwerze, jedyna z dostępem do silnika kontenerów. Przyjmuje od panelu zamkniętą listę poleceń i niezależnie sprawdza plan.</dd>
+<dt>Crawler (spider, spiderAjax)</dt><dd>Moduły ZAP, które odkrywają adresy aplikacji: klasyczny z HTML i przeglądarkowy, który uruchamia stronę w przeglądarce.</dd>
+<dt>Walidacja</dt><dd>Ocena alertu w rejestrze: do oceny, potwierdzona albo fałszywy alarm.</dd>
+<dt>Retest</dt><dd>Ponowny skan po naprawie i porównanie raportów, które aktualizuje statusy w rejestrze.</dd>
+<dt>Przebieg kontrolny</dt><dd>Skan pasywny na nowej wersji ZAP przed jej przełączeniem na bieżącą.</dd>
+</dl>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "baza.html" %}{% block tytul %}Systemy{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Systemy</h1>
+<p class="opis">Systemy (zasoby) projektu z typem i właścicielami. Pozycje rejestru trafiają do systemu same według wzorców adresów; na stronie pozycji można je też przypisać ręcznie. Konto z rolą „właściciel systemu” widzi tylko pozycje swoich systemów i zgłasza ich naprawę.{% if bez_systemu %} Pozycji bez systemu: {{ bez_systemu }}.{% endif %}</p></div></div>
+
+<section class="karta">
+{% if lista %}<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">System</th><th role="columnheader" scope="col">Typ</th><th role="columnheader" scope="col">Właściciele</th><th role="columnheader" scope="col">Wzorce</th><th role="columnheader" scope="col">Pozycje</th><th role="columnheader" scope="col"><span class="vh">Akcje</span></th></tr></thead><tbody role="rowgroup">
+{% for z in lista %}<tr role="row"><td role="cell" data-l="System"><strong>{{ z.nazwa }}</strong>{% if z.opis %}<br><span class="drobne">{{ z.opis }}</span>{% endif %}</td>
+<td role="cell" data-l="Typ">{{ TYPY[z.typ] }}</td>
+<td role="cell" data-l="Właściciele">{% if z.wlasciciel_biz %}biznesowy: {{ z.wlasciciel_biz }}<br>{% endif %}{% if z.wlasciciel_tech %}techniczny: {{ z.wlasciciel_tech }}<br>{% endif %}{% if z.wlasciciele %}<span class="drobne">konta: {% for k in z.wlasciciele %}{{ k.login }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+{% if u.rola == 'administrator' %}<details class="potwierdz"><summary class="przycisk maly drugi">Konta właścicieli…</summary><div class="potwierdz-pole">
+{% if kandydaci %}<form method="post" action="/zasoby/{{ z.id }}/wlasciciele" class="pion"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% set wybrani = z.wlasciciele|map(attribute='id')|list %}{% for k in kandydaci %}<label class="check"><input type="checkbox" name="konto" value="{{ k.id }}" {{ 'checked' if k.id in wybrani }}> {{ k.login }} <span class="drobne">{{ k.nazwa }}</span></label>{% endfor %}
+<button class="maly">Zapisz</button></form>{% else %}<p class="drobne">Najpierw dodaj konto do projektu z rolą „właściciel systemu” (Administracja › Projekty).</p>{% endif %}
+</div></details>{% endif %}</td>
+<td role="cell" data-l="Wzorce">{% for w in z.wzorce_l %}<code>{{ w }}</code>{{ ' ' if not loop.last }}{% else %}—{% endfor %}</td>
+<td role="cell" data-l="Pozycje"><a href="/rejestr?zasob={{ z.id }}">{{ z.pozycji }}</a>{% if z.otwartych %} <span class="drobne">({{ z.otwartych }} otwartych)</span>{% endif %}</td>
+<td role="cell" data-l=""><a class="przycisk maly drugi" href="/zasoby?edytuj={{ z.id }}#formularz">Zmień</a>
+<details class="potwierdz"><summary class="przycisk maly drugi">Usuń…</summary><div class="potwierdz-pole"><form method="post" action="/zasoby/{{ z.id }}/usun"><input type="hidden" name="csrf" value="{{ csrf }}"><p>Usunąć system {{ z.nazwa }}? Pozycje zostaną w rejestrze bez systemu.</p><button class="maly">Usuń system</button></form></div></details></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p>Nie ma jeszcze systemów. Dodaj pierwszy poniżej, np. „Strona BIP” (WWW) albo „SCADA oczyszczalni” (OT).</p>{% endif %}
+</section>
+
+<section class="karta" id="formularz">
+<h2>{{ 'Zmień system ' ~ edycja.nazwa if edycja else 'Nowy system' }}</h2>
+<form method="post" action="/zasoby" class="pion"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="zid" value="{{ edycja.id if edycja else 0 }}">
+<label>Nazwa <input name="nazwa" required maxlength="80" value="{{ edycja.nazwa if edycja else '' }}"></label>
+<label>Typ <select name="typ">{% for k, v in TYPY.items() %}<option value="{{ k }}" {{ 'selected' if edycja and edycja.typ == k }}>{{ v }}</option>{% endfor %}</select></label>
+<label>Właściciel biznesowy <span class="podp">osoba albo komórka odpowiedzialna za system</span><input name="wlasciciel_biz" maxlength="200" value="{{ edycja.wlasciciel_biz or '' if edycja else '' }}"></label>
+<label>Właściciel techniczny <span class="podp">administrator albo dostawca</span><input name="wlasciciel_tech" maxlength="200" value="{{ edycja.wlasciciel_tech or '' if edycja else '' }}"></label>
+<label>Wzorce adresów <span class="podp" id="z-wz">jeden w linii: https://bip.gmina.pl/ (początek adresu), 10.0.1. (początek hosta), *.gmina.pl (domena), host albo cel</span><textarea name="wzorce" rows="4" aria-describedby="z-wz">{{ edycja.wzorce_l|join('\n') if edycja else '' }}</textarea></label>
+<label>Opis <textarea name="opis" rows="2" maxlength="500">{{ edycja.opis or '' if edycja else '' }}</textarea></label>
+<div><button>Zapisz system</button>{% if edycja %} <a class="przycisk drugi" href="/zasoby">Anuluj</a>{% endif %}</div>
+</form>
+</section>
+{% endblock %}

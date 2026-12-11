@@ -1,0 +1,16 @@
+{% extends "baza.html" %}{% block odswiez %}{% if not blad %}<meta http-equiv="refresh" content="0;url=/">{% endif %}{% endblock %}
+{% block tytul %}{% if blad %}Logowanie nieudane{% else %}Zalogowano{% endif %}{% endblock %}
+{% block tresc %}
+<section class="karta waska">
+<p class="logo-duze"><span class="mark" aria-hidden="true">G</span>ZAP Panel</p>
+{% if blad %}
+<h1>Logowanie przez {{ sso_nazwa }} nieudane</h1>
+<p class="ostrzezenie" role="alert">{{ blad }}</p>
+<p><a class="przycisk" href="/logowanie">Wróć do logowania</a></p>
+<p class="drobne">Szczegóły są w dzienniku zdarzeń panelu (widzi go administrator).</p>
+{% else %}
+<h1>Zalogowano przez {{ sso_nazwa }}</h1>
+<p>Przechodzę do panelu. Jeśli nic się nie dzieje, <a href="/">otwórz pulpit</a>.</p>
+{% endif %}
+</section>
+{% endblock %}

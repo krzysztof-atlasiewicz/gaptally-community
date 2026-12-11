@@ -1,0 +1,20 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>Na stronie <a href="/skan">Skan</a> uruchamiasz przebieg, śledzisz postęp i możesz go zatrzymać. Uruchamia operator albo administrator.</p>
+<h2>Uruchomienie</h2>
+<ol>
+<li>Wybierz cel (gdy jest ich kilka) i <strong>profil planu</strong>: Standardowy (crawler klasyczny i przeglądarkowy, pełna analiza), Szybki (do codziennej kontroli) albo API (z definicji OpenAPI).</li>
+<li>W karcie przebiegu <strong>pasywnego</strong> albo <strong>aktywnego</strong> wybierz autoryzację. Lista zawiera tylko te, które pozwalają na start teraz.</li>
+<li>Zaznacz potwierdzenia. Dla skanu aktywnego potrzebne jest też potwierdzenie pisemnej akceptacji i kontaktu awaryjnego.</li>
+<li>Kliknij „Uruchom przebieg”. Strona odświeża się co 5 sekund i pokazuje zadania planu oraz ostatnie wiersze wyjścia ZAP.</li>
+</ol>
+<p>Naraz trwa tylko jeden skan na całej instalacji. Gdy skaner zajmuje inny projekt, pasek stanu pokaże, kiedy najpóźniej się zwolni.</p>
+<h2>Zatrzymanie</h2>
+<p>„Zatrzymaj przebieg…” kończy przebieg od razu. Przebieg dostaje ocenę „przerwany”, a jego raporty mogą być niepełne – nie traktuj go jako wykonanego skanu.</p>
+<h2>Kolejka</h2>
+<p>„Zaplanuj start” dodaje przebieg do kolejki z godziną „nie wcześniej niż”. Panel uruchomi go, gdy skaner będzie wolny i okno autoryzacji na to pozwoli. Pozycję z kolejki można anulować.</p>
+<h2>Harmonogram</h2>
+<p>Na stronie <a href="/harmonogram">Harmonogram</a> ustawiasz skany cykliczne: cel, plan, profil, dni tygodnia i godzinę. O tej godzinie panel szuka autoryzacji ważnej w tym momencie i dodaje start do kolejki. Bez ważnej autoryzacji start jest pomijany, a osoby z włączonymi powiadomieniami dostają wiadomość. Harmonogram nigdy nie poszerza zakresu ani okna.</p>
+<h2>Przebiegi</h2>
+<p>Strona <a href="/przebiegi">Przebiegi</a> zawiera historię: kto uruchomił, plan, profil, obraz ZAP, kod wyjścia i ocenę. W szczegółach jest pełny log.</p>
+{% endblock %}

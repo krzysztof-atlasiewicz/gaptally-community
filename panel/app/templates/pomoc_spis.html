@@ -1,0 +1,16 @@
+{% extends "baza.html" %}{% block tytul %}Pomoc{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Pomoc</h1><p class="opis">Instrukcje do każdej strony panelu. Link „Pomoc” na górze otwiera temat pasujący do strony, na której jesteś.</p></div></div>
+<section class="karta">
+<form method="get" action="/pomoc" role="search" class="szukaj-pomocy"><label class="vh" for="q">Szukaj w pomocy</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="np. okno, kolejka, fałszywy alarm, 2FA" maxlength="100"><button>Szukaj</button></form>
+{% if wyniki is not none %}
+<h2 class="mt">Wyniki dla „{{ q }}”</h2>
+{% if wyniki %}<ol class="wyniki-szukania">{% for w in wyniki %}<li><a href="/pomoc/{{ w.temat }}"><strong>{{ w.tytul }}</strong></a><br><span class="drobne">{{ w.fragment }}</span></li>{% endfor %}</ol>
+{% else %}<p>Brak tematów ze wszystkimi tymi słowami. Spróbuj krótszego zapytania albo <a href="/zgloszenie?strona=/pomoc">zadaj pytanie przez zgłoszenie</a>.</p>{% endif %}
+{% endif %}
+</section>
+<section class="przewodnik"><div><p class="etyk">Zacznij tutaj</p><p><strong>Szybki start:</strong> pierwszy skan w pięciu krokach, z bieżącym stanem Twojego projektu.</p></div><a class="przycisk zolty" href="/pomoc/start">Szybki start</a></section>
+<div class="siatka">
+{% for k, t, o in tematy[1:] %}<section class="karta"><h2><a href="/pomoc/{{ k }}">{{ t }}</a></h2><p class="drobne">{{ o }}</p></section>{% endfor %}
+</div>
+{% endblock %}

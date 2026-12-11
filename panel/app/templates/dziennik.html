@@ -1,0 +1,13 @@
+{% extends "baza.html" %}{% block tytul %}Dziennik działań{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Dziennik działań</h1><p class="opis">Ostatnie 500 wpisów. Dziennik jest tylko do dopisywania: panel nie ma funkcji jego edycji ani usuwania.</p></div></div>
+<form method="get" action="/dziennik" class="wiersz">
+  <label>Użytkownik <input name="uzytkownik" value="{{ f.uzytkownik }}"></label>
+  <label>Akcja zawiera <input name="akcja" value="{{ f.akcja }}" placeholder="np. start, odmowa"></label>
+  <button>Filtruj</button>{% if f.uzytkownik or f.akcja %} <a class="przycisk drugi" href="/dziennik">Wyczyść</a>{% endif %}
+</form>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Czas</th><th role="columnheader" scope="col">Użytkownik</th><th role="columnheader" scope="col">IP</th><th role="columnheader" scope="col">Akcja</th><th role="columnheader" scope="col">Obiekt</th><th role="columnheader" scope="col">Wynik</th><th role="columnheader" scope="col">Szczegóły</th></tr></thead><tbody role="rowgroup">
+{% for d in lista %}<tr role="row" class="{{ 'odmowa' if d.wynik != 'ok' }}"><td role="cell" data-l="Czas" class="drobne">{{ czas(d.czas) }}</td><td role="cell" data-l="Użytkownik">{{ d.uzytkownik or '' }}</td><td role="cell" data-l="IP" class="drobne">{{ d.ip or '' }}</td><td role="cell" data-l="Akcja">{{ d.akcja }}</td><td role="cell" data-l="Obiekt">{{ d.obiekt or '' }}</td><td role="cell" data-l="Wynik">{{ d.wynik }}</td><td role="cell" data-l="Szczegóły" class="url drobne">{{ d.szczegoly or '' }}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="7" class="pusto">Brak wpisów.</td></tr>{% endfor %}</tbody></table></div>
+{% include "_stronice.html" %}
+{% endblock %}

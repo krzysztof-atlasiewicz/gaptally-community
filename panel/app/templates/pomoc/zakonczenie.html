@@ -1,0 +1,21 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>ZAP potrafi zakończyć się kodem 0 („sukces”), choć część pracy się nie udała. Dlatego panel ocenia każdy przebieg sam, według czterech warunków.</p>
+<h2>Cztery warunki udanego przebiegu</h2>
+<ol>
+<li><strong>Kod wyjścia</strong> 0 albo 2 (2 = ostrzeżenia planu).</li>
+<li><strong>Nowe raporty</strong> HTML i JSON z tego przebiegu.</li>
+<li><strong>Wszystkie zadania planu</strong> rozpoczęte i zakończone (spider, spiderAjax, passiveScan-wait, ewentualnie activeScan, report).</li>
+<li><strong>Crawler przeglądarkowy coś znalazł</strong>: wiersz <code>Job spiderAjax found N URLs</code> z N większym od 0. Gdy przeglądarka w kontenerze nie wystartuje, ZAP i tak kończy się kodem 0, ale skan aktywny pomija wtedy reguły przeglądarkowe, np. XSS typu DOM.</li>
+</ol>
+<h2>Co znaczą oceny</h2>
+<dl>
+<dt>zakończony</dt><dd>Wszystkie warunki spełnione.</dd>
+<dt>zakończony z ostrzeżeniami</dt><dd>Kod 2 albo crawler przeglądarkowy znalazł 0 adresów, gdy klasyczny też nic nie znalazł. Przeczytaj opis oceny i log, zanim przekażesz wyniki.</dd>
+<dt>nieudany</dt><dd>Brak raportów, niezakończone zadania, cel nieosiągalny albo crawler przeglądarkowy znalazł 0 adresów przy działającym klasycznym (przeglądarka nie wystartowała). Powtórz po usunięciu przyczyny.</dd>
+<dt>przerwany</dt><dd>Zatrzymany ręcznie albo o końcu okna. Niepełny.</dd>
+<dt>nieuruchomiony</dt><dd>Silnik kontenerów nie uruchomił ZAP (kod 125). Sprawdź <a href="/stan">Stan</a>.</dd>
+</dl>
+<h2>Po restarcie</h2>
+<p>Przebieg działa w kontenerze ZAP pilnowanym przez wykonawcę, nie przez panel. Restart panelu go nie przerywa; po powrocie panel odczyta wynik od wykonawcy i oceni przebieg.</p>
+{% endblock %}

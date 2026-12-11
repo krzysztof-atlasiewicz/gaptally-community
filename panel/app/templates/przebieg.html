@@ -1,0 +1,23 @@
+{% extends "baza.html" %}{% block tytul %}Przebieg {{ p.id }}{% endblock %}
+{% block odswiez %}{% if trwa and not wstrzymane %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}{% block pasek_odswiezania %}{% if trwa %}{% set co = 5 %}{% include "_odswiezanie.html" %}{% endif %}{% endblock %}
+{% block tresc %}
+<p class="drobne"><a href="/przebiegi">← Przebiegi</a></p>
+<h1>Przebieg {{ p.id }} <span class="ocena {{ p.ocena or 'trwa' }}">{{ etykieta_oceny(p.ocena or p.status) }}</span></h1>
+{% if pliki %}<p class="przyciski">{% for f in pliki %}{% if f.endswith('.json') %}<a class="przycisk" href="/raporty/{{ f[:-5] }}">Podgląd alertów</a>{% endif %}{% endfor %}{% for f in pliki %}{% if f.endswith('.html') %}<a class="przycisk drugi" href="/pliki/raporty/{{ f }}" download>Raport HTML</a>{% endif %}{% endfor %}</p>{% endif %}
+<section class="karta">
+<table class="kv">
+<tr><th>Ocena zakończenia</th><td>{{ p.ocena_opis or 'w toku' }}</td></tr>
+<tr><th>Kod wyjścia</th><td>{{ p.kod if p.kod is not none else '—' }}</td></tr>
+<tr><th>Plan / profil / rodzaj</th><td>{{ p.plan }} / {{ profile[p.profil or 'standardowy'].nazwa }} / {{ p.rodzaj }}</td></tr>
+<tr><th>Cel</th><td><code>{{ p.cel }}</code> (zakres w wersji {{ p.zakres_id }})</td></tr>
+<tr><th>Autoryzacja</th><td>{% if a %}#{{ a.id }} {{ a.tryb }}, {{ lokalny(a.od) }} – {{ lokalny(a.do) }}, {{ a.dokument }}{% else %}—{% endif %}</td></tr>
+<tr><th>Obraz ZAP</th><td><code>{{ p.obraz }}</code> {% if p.obraz_id %}<span class="drobne">({{ p.obraz_id[:19] }})</span>{% endif %}</td></tr>
+<tr><th>Uruchomił</th><td>{{ p.uruchomil }}, {{ lokalny(p.start) }}</td></tr>
+<tr><th>Obowiązkowe zatrzymanie</th><td>{{ lokalny(p.stop_o) }}</td></tr>
+<tr><th>Koniec</th><td>{{ lokalny(p.koniec) }}{% if p.zatrzymanie %} · zatrzymanie: {{ p.zatrzymanie }}{% endif %}</td></tr>
+<tr><th>Zadania planu</th><td>{{ postep.zakonczone|length }} z {{ postep.oczekiwane|length }} zakończonych ({{ postep.zakonczone|join(', ') }})</td></tr>
+<tr><th>Pliki</th><td>{% for f in pliki %}<a href="/pliki/raporty/{{ f }}" download>{{ f }}</a><br>{% else %}—{% endfor %}</td></tr>
+</table>
+</section>
+<details class="zwin" {{ 'open' if trwa }}><summary>Wyjście ZAP</summary><pre class="log">{{ log }}</pre></details>
+{% endblock %}

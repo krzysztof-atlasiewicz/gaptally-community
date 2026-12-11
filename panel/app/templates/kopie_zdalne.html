@@ -1,0 +1,11 @@
+{% extends "baza.html" %}{% block tytul %}Kopie na serwerze zdalnym{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Kopie na serwerze zdalnym</h1>
+<p class="opis">{% if gdzie %}Miejsce: <strong>{{ gdzie }}</strong>. {% endif %}Pobrana kopia trafia na listę kopii po sprawdzeniu sumy SHA-256; odtwarza się ją stamtąd jak każdą inną. Panel niczego na serwerze zdalnym nie usuwa.</p></div>
+<a class="przycisk drugi" href="/kopie">Wróć do kopii</a></div>
+{% if blad %}<div class="komunikat blad" role="alert">{{ blad }}</div>{% endif %}
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Plik</th><th role="columnheader" scope="col">Na serwerze panelu</th><th role="columnheader" scope="col"><span class="vh">Akcje</span></th></tr></thead><tbody role="rowgroup">
+{% for n in lista %}<tr role="row"><td role="cell" data-l="Plik">{{ n }}</td><td role="cell" data-l="Na serwerze panelu">{% if n in lokalne %}<span class="znak ok">jest</span>{% else %}<span class="drobne">nie</span>{% endif %}</td>
+<td role="cell" data-l="">{% if n not in lokalne %}<form method="post" action="/kopie/zdalne/pobierz"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="nazwa" value="{{ n }}"><button class="maly drugi">Pobierz na serwer panelu</button></form>{% endif %}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="3" class="pusto">{{ 'Brak kopii albo brak połączenia.' if blad else 'Na serwerze zdalnym nie ma jeszcze kopii panelu.' }}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

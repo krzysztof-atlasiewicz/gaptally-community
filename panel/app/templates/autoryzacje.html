@@ -1,0 +1,48 @@
+{% extends "baza.html" %}{% block tytul %}Autoryzacje{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Autoryzacje skanowania</h1>
+<p class="opis">Skan można uruchomić tylko w oknie ważnej autoryzacji, dla celu obejmującego zakres planu. Autoryzacja aktywna obejmuje też skan pasywny. Ostatni możliwy start to koniec okna minus maksymalny czas planu (pasywny 27 min, aktywny 92 min) minus 15 min zapasu. Wykonawca zatrzymuje skan najpóźniej o końcu okna.</p></div>{% if ROLE[u.rola] >= ROLE['operator'] %}<a class="przycisk drugi" href="/zgoda">Przygotuj dokument zgody</a>{% endif %}</div>
+{% if u.rola == 'administrator' %}
+<details class="karta" id="nowa" {{ 'open' if request.query_params.get('dokument') or not lista or not (lista|selectattr('uniewazniona', 'none')|selectattr('do', 'gt', teraz)|list) }}>
+<summary><h2>Nowa autoryzacja</h2></summary>
+<form method="post" action="/autoryzacje" class="siatka-form" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="cala">Cel <span class="podp" id="p-cel">Adres katalogu z ukośnikiem na końcu. Podpowiedź: bieżący zakres planów.</span>
+    <input name="cel" required value="{{ domyslne.cel }}" placeholder="https://serwis.example.pl/" aria-describedby="p-cel"></label>
+  <label>Tryb <select name="tryb"><option value="pasywny">pasywny</option><option value="aktywny" {{ 'selected' if domyslne.tryb == 'aktywny' }}>aktywny (obejmuje pasywny)</option></select></label>
+  <label>Okno od <span class="podp">czas polski</span> <input type="datetime-local" name="od" required value="{{ domyslne.od }}"></label>
+  <label>Okno do <span class="podp">czas polski, domyślnie +4 h</span> <input type="datetime-local" name="do" required value="{{ domyslne.do }}"></label>
+  <label>Dokument zgody <span class="podp" id="p-dok">Sygnatura pisma lub umowy</span> <input name="dokument" required aria-describedby="p-dok" value="{{ domyslne.dokument }}"></label>
+  <label>Zatwierdził <span class="podp" id="p-zat">Osoba po stronie właściciela celu</span> <input name="zatwierdzil" required aria-describedby="p-zat" value="{{ domyslne.zatwierdzil }}"></label>
+  <label>Kontakt awaryjny <span class="podp">telefon lub e-mail, wymagany przy skanie aktywnym</span> <input name="kontakt" value="{{ domyslne.kontakt }}"></label>
+  <label>Plik zgody (PDF) <span class="podp" id="p-pdf">opcjonalnie, do 10 MB; panel zapisze sumę SHA-256, pliku nie można później podmienić</span> <input type="file" name="zgoda" accept="application/pdf,.pdf" aria-describedby="p-pdf"></label>
+  <label class="cala">Uwagi <input name="uwagi"></label>
+  <div class="cala"><button>Zapisz autoryzację</button></div>
+</form>
+</details>
+{% endif %}
+<div class="scroll"><table class="stos" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Nr</th><th role="columnheader" scope="col">Stan</th><th role="columnheader" scope="col">Cel</th><th role="columnheader" scope="col">Tryb</th><th role="columnheader" scope="col">Okno</th><th role="columnheader" scope="col">Dokument</th><th role="columnheader" scope="col">Zatwierdził / kontakt</th><th role="columnheader" scope="col">Wpisał</th>{% if u.rola == 'administrator' %}<th role="columnheader" scope="col"><span class="vh">Akcje</span></th>{% endif %}</tr></thead>
+<tbody role="rowgroup">
+{% for a in lista %}
+{% set wygasla = a.do < teraz %}
+<tr role="row" id="aut-{{ a.id }}" data-dokument="{{ a.dokument }}" class="{{ 'wyszarz' if a.uniewazniona or wygasla }}">
+<td role="cell" data-l="Nr">#{{ a.id }}</td>
+<td role="cell" data-l="Stan">{% if a.uniewazniona %}<span class="ocena">unieważniona</span><br><span class="drobne">{{ lokalny(a.uniewazniona) }}, {{ a.uniewaznil }}</span>{% elif wygasla %}<span class="ocena">wygasła</span>{% elif a.od > teraz %}<span class="ocena przyszla">przyszła</span><br><span class="drobne">start {{ a.od|wzgledny }}</span>{% else %}<span class="ocena w-oknie">w oknie</span><br><span class="drobne">koniec {{ a.do|wzgledny }}</span>{% endif %}</td>
+<td role="cell" data-l="Cel" class="url" title="{{ a.cel }}"><code>{{ a.cel|truncate(60, True, '…', 0) }}</code></td><td role="cell" data-l="Tryb">{{ a.tryb }}</td><td role="cell" data-l="Okno">{{ lokalny(a.od) }} – {{ lokalny(a.do)[11:] if lokalny(a.od)[:10] == lokalny(a.do)[:10] else lokalny(a.do) }}</td>
+<td role="cell" data-l="Dokument">{{ a.dokument }}
+{% if a.zalacznik_sha %}<br><span class="zalacznik"><a href="/pliki/zgody/{{ a.id }}">PDF zgody</a> <span class="drobne">({{ (a.zalacznik_rozmiar/1024)|round(0)|int }} KB, SHA-256 <code title="{{ a.zalacznik_sha }}">{{ a.zalacznik_sha[:12] }}…</code>)</span></span>
+{% elif u.rola == 'administrator' and not a.uniewazniona and not wygasla %}<form method="post" action="/autoryzacje/{{ a.id }}/zgoda" enctype="multipart/form-data" class="plik"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="file" name="zgoda" accept="application/pdf,.pdf" required aria-label="Plik zgody PDF dla autoryzacji {{ a.id }}"><button class="maly drugi">Dołącz PDF</button></form>
+{% else %}<br><span class="drobne">bez pliku zgody</span>{% endif %}
+{% if a.przypomniano %}<br><span class="drobne">przypomnienie wysłane {{ lokalny(a.przypomniano) }}</span>{% endif %}</td><td role="cell" data-l="Zatwierdził">{{ a.zatwierdzil }}{% if a.kontakt %}<br><span class="drobne">{{ a.kontakt }}</span>{% endif %}</td>
+<td role="cell" data-l="Wpisał">{{ a.utworzyl }}<br><span class="drobne">{{ lokalny(a.utworzono) }}</span></td>
+{% if u.rola == 'administrator' %}<td role="cell" data-l="">{% if not a.uniewazniona and not wygasla %}
+<details class="potwierdz"><summary class="przycisk maly drugi">Unieważnij…</summary>
+<div class="potwierdz-pole"><p>Unieważnić autoryzację #{{ a.id }}? Start skanu na jej podstawie stanie się niemożliwy. Tej operacji nie można cofnąć.</p>
+<form method="post" action="/autoryzacje/{{ a.id }}/uniewaznij"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly niebezp">Tak, unieważnij #{{ a.id }}</button></form></div></details>
+{% endif %}</td>{% endif %}
+</tr>
+{% else %}<tr role="row"><td role="cell" colspan="9" class="pusto">Brak autoryzacji.{% if u.rola != 'administrator' %} Autoryzacje wpisuje administrator.{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "_stronice.html" %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "baza.html" %}{% block tytul %}Stan instalacji{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Stan instalacji</h1>
+<p class="opis">Kontrole wykonawcy, Dockera, miejsca na dysku, obrazu ZAP, kopii, przebiegów, pracy w tle, integracji i bazy. Panel sprawdza je też sam co {{ co // 60 }} min i przy zmianie stanu wysyła alarm administratorom z włączonymi powiadomieniami e-mail oraz do webhooków ze zdarzeniem „alarmy monitoringu”.</p></div>
+<a class="przycisk drugi" href="/stan">Sprawdź ponownie</a></div>
+<p><span class="znak {{ {'ok': 'ok', 'uwaga': 'uw', 'błąd': 'zle'}[ogolny] }}">Ogólnie: {{ ogolny }}</span></p>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Kontrola</th><th role="columnheader" scope="col">Stan</th><th role="columnheader" scope="col">Szczegóły</th><th role="columnheader" scope="col">W tym stanie od</th></tr></thead><tbody role="rowgroup">
+{% for k in lista %}<tr role="row" id="k-{{ k.klucz }}"><td role="cell" data-l="Kontrola"><strong>{{ k.nazwa }}</strong></td>
+<td role="cell" data-l="Stan"><span class="znak {{ {'ok': 'ok', 'uwaga': 'uw', 'błąd': 'zle'}[k.stan] }}">{{ k.stan }}</span></td>
+<td role="cell" data-l="Szczegóły">{{ k.opis }}</td>
+<td role="cell" data-l="Od" class="drobne">{% if od.get(k.klucz) %}{{ lokalny(od[k.klucz]) }} ({{ od[k.klucz]|wzgledny }}){% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="siatka-2">
+<section class="karta"><h2>Ostatnie zmiany stanu</h2>
+{% if zmiany %}<ul class="lista-zwykla">{% for z in zmiany %}<li><span class="drobne">{{ lokalny(z.czas) }}</span> ogólnie <strong>{{ z.obiekt }}</strong>: {% for x in z.szczegoly|fromjson %}{{ x.kontrola }} {{ x.bylo or 'nowa' }} → {{ x.stan }}{{ ', ' if not loop.last }}{% endfor %}</li>{% endfor %}</ul>
+{% else %}<p class="drobne">Bez zmian od uruchomienia monitoringu.</p>{% endif %}</section>
+<section class="karta"><h2>Metryki Prometheus</h2>
+{% if metryki %}<p>Włączone: <code>GET /metryki</code> z nagłówkiem <code>Authorization: Bearer &lt;token&gt;</code> (token w <code>GTZ_METRYKI_TOKEN</code> na serwerze). Panel słucha tylko na 127.0.0.1, więc Prometheus musi działać na tym serwerze albo łączyć się przez tunel.</p>
+{% else %}<p class="drobne">Wyłączone. Włącza je zmienna <code>GTZ_METRYKI_TOKEN</code> (co najmniej 16 znaków) w <code>/etc/gaptally-zap/panel.env</code>.</p>{% endif %}
+<p class="drobne">Progi: wolne miejsce poniżej 5 GB to uwaga, poniżej 2 GB błąd; kopia starsza niż 7 dni to uwaga (zmienne GTZ_DYSK_UWAGA_GB, GTZ_DYSK_BLAD_GB, GTZ_KOPIA_MAX_DNI).</p></section>
+</div>
+{% endblock %}

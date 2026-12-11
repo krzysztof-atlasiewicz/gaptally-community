@@ -1,0 +1,71 @@
+{% extends "baza.html" %}{% block tytul %}Rejestr podatności{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Rejestr podatności</h1><p class="opis">Nowe pozycje dodaje się z podglądu raportu (przycisk „Dodaj do rejestru”) albo przez <a href="/raporty#import">import raportu ZAP spoza panelu</a>. Kliknij nazwę, aby ocenić alert, przypisać odpowiedzialnego i termin. Zamknięcie pozycji wymaga dowodu naprawy.</p></div>
+<div class="akcje"><details class="rozw eksport"><summary class="przycisk drugi">Eksport</summary><div class="rozw-l">
+<a href="/rejestr.xlsx">Arkusz XLSX</a><a href="/rejestr.csv">CSV</a><a href="/rejestr/jira.csv" title="Potwierdzone, otwarte pozycje bez zgłoszenia, w formacie importu CSV Jira">CSV do importu w Jira</a>{% if u.rola == 'administrator' %}<a href="/eksport-danych.zip" title="Rejestr, historia zmian, dowody i raporty projektu w jednym archiwum ZIP">Pełny eksport danych (ZIP)</a>{% endif %}</div></details>
+{% if jira and ROLE[u.rola] >= ROLE['operator'] and do_zgloszenia %}<details class="potwierdz"><summary class="przycisk">Do Jira ({{ do_zgloszenia }})…</summary><div class="potwierdz-pole"><p>Utworzyć w projekcie Jira {{ jira.klucz }} zgłoszenia dla {{ do_zgloszenia }} potwierdzonych, otwartych pozycji bez zgłoszenia (najwyżej 50 naraz)?</p>
+<form method="post" action="/rejestr/jira"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Tak, utwórz zgłoszenia</button></form></div></details>{% endif %}</div>
+<p class="drobne">Zobacz też: {% if MODUL('radar') %}<a href="/radar">Priorytety CVE</a> · {% endif %}<a href="/rejestr-czas">Czas pracy</a></p></div>
+{% set filtr = f.ryzyko or f.walidacja or f.status or f.szukaj or f.po_terminie or f.zasob or f.akceptacje %}
+<nav class="chipy" aria-label="Szybkie filtry">
+  <a class="chip" href="/rejestr" {{ 'aria-current=true' if not filtr }}>Wszystkie</a>
+  <a class="chip" href="/rejestr?walidacja=do+oceny" {{ 'aria-current=true' if f.walidacja == 'do oceny' and not (f.ryzyko or f.status or f.szukaj) }}>Do oceny{% if do_oceny %} <span class="licznik">{{ do_oceny }}</span>{% endif %}</a>
+  <a class="chip" href="/rejestr?ryzyko=Wysokie" {{ 'aria-current=true' if f.ryzyko == 'Wysokie' and not (f.walidacja or f.status or f.szukaj) }}>Wysokie</a>
+  <a class="chip" href="/rejestr?status=otwarta" {{ 'aria-current=true' if f.status == 'otwarta' and not (f.walidacja or f.ryzyko or f.szukaj) }}>Otwarte</a>
+  <a class="chip" href="/rejestr?po_terminie=1" {{ 'aria-current=true' if f.po_terminie and not (f.walidacja or f.ryzyko or f.szukaj or f.status) }}>Po terminie{% if zalegle %} <span class="licznik">{{ zalegle|length }}</span>{% endif %}</a>
+  {% if akceptacje_przeglad or f.akceptacje %}<a class="chip" href="/rejestr?akceptacje=1" {{ 'aria-current=true' if f.akceptacje }}>Akceptacje do przeglądu <span class="licznik">{{ akceptacje_przeglad }}</span></a>{% endif %}
+</nav>
+<details class="zwin" {{ 'open' if filtr }}><summary>Filtry szczegółowe</summary>
+<form method="get" action="/rejestr" class="wiersz">
+  <label>Ryzyko <select name="ryzyko"><option value="">wszystkie</option>{% for x in RYZYKA %}<option {{ 'selected' if f.ryzyko == x }}>{{ x }}</option>{% endfor %}</select></label>
+  <label>Walidacja <select name="walidacja"><option value="">wszystkie</option>{% for x in WALIDACJA %}<option {{ 'selected' if f.walidacja == x }}>{{ x }}</option>{% endfor %}</select></label>
+  <label>Status <select name="status"><option value="">wszystkie</option>{% for x in STATUSY %}<option {{ 'selected' if f.status == x }}>{{ x }}</option>{% endfor %}</select></label>
+  {% if ZASOBY %}<label>System <select name="zasob"><option value="">wszystkie</option>{% if u.rola != 'wlasciciel' %}<option value="0" {{ 'selected' if f.zasob == '0' }}>bez systemu</option>{% endif %}{% for zid, z in ZASOBY.items() %}<option value="{{ zid }}" {{ 'selected' if f.zasob == zid|string }}>{{ z.nazwa }}</option>{% endfor %}</select></label>{% endif %}
+  <label>Szukaj <input name="szukaj" value="{{ f.szukaj }}" placeholder="nazwa, URL, parametr"></label>
+  <label class="check"><input type="checkbox" name="po_terminie" value="1" {{ 'checked' if f.po_terminie }}> tylko po terminie</label>
+  <button>Filtruj</button>{% if filtr %} <a class="przycisk drugi" href="/rejestr">Wyczyść</a>{% endif %}
+</form></details>
+{% set parametry = (('&ryzyko=' ~ f.ryzyko|urlencode) if f.ryzyko else '') ~ (('&status=' ~ f.status|urlencode) if f.status else '') ~ (('&walidacja=' ~ f.walidacja|urlencode) if f.walidacja else '') ~ (('&szukaj=' ~ f.szukaj|urlencode) if f.szukaj else '') ~ ('&po_terminie=1' if f.po_terminie else '') ~ (('&zasob=' ~ f.zasob) if f.zasob else '') ~ ('&akceptacje=1' if f.akceptacje else '') %}
+<div class="widok-pasek"><p class="drobne" role="status">{{ razem }} {{ 'pozycja' if razem == 1 else ('pozycje' if razem % 10 in (2,3,4) and razem % 100 not in (12,13,14) else 'pozycji') }}{% if filtr %} po filtrowaniu{% endif %}{% if grupy is not none %} w {{ grupy|length }} regułach{% endif %}.</p>
+<nav class="chipy" aria-label="Widok rejestru"><a class="chip" href="/rejestr?sort={{ sort }}{{ parametry }}" {{ 'aria-current=true' if not widok }}>Pozycje</a><a class="chip" href="/rejestr?widok=reguly{{ parametry }}" {{ 'aria-current=true' if widok }}>Według reguły</a></nav></div>
+{% if grupy is not none %}
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Ryzyko</th><th role="columnheader" scope="col">Reguła</th><th role="columnheader" scope="col">Pozycje</th><th role="columnheader" scope="col">Ocena</th><th role="columnheader" scope="col">Przykładowe adresy</th>{% if ROLE[u.rola] >= ROLE['operator'] %}<th role="columnheader" scope="col">Ocena zbiorcza</th>{% endif %}</tr></thead><tbody role="rowgroup">
+{% for g in grupy %}<tr role="row"><td role="cell" data-l="Ryzyko"><span class="ryz {{ g.ryzyko }}">{{ g.ryzyko }}</span></td>
+<td role="cell" data-l="Reguła">{% set ap = alert_pl(g.plugin_id, g.nazwa) %}<a href="/rejestr?szukaj={{ g.nazwa|urlencode }}"{% if ap.oryginal %} title="{{ ap.oryginal }}"{% endif %}><strong>{{ ap.nazwa }}</strong></a> <span class="drobne">{{ ap.narzedzie or g.plugin_id }}</span></td>
+<td role="cell" data-l="Pozycje">{{ g.ids|length }}</td>
+<td role="cell" data-l="Ocena">{% if g.do_oceny %}<span class="ocena trwa">{{ g.do_oceny }} do oceny</span> {% endif %}{% if g.potwierdzone %}<span class="ocena zakonczony">{{ g.potwierdzone }} potwierdz.</span> {% endif %}{% if g.falszywe %}<span class="ocena">{{ g.falszywe }} fałsz.</span>{% endif %}{% if g.zamkniete %} <span class="drobne">{{ g.zamkniete }} zamkn.</span>{% endif %}</td>
+<td role="cell" data-l="Adresy" class="url">{% for a in g.adresy %}{{ (a|sciezka_url)|truncate(60, True, '…', 0) }}<br>{% endfor %}{% if g.ids|length > 3 %}<span class="drobne">i {{ g.ids|length - 3 }} więcej</span>{% endif %}</td>
+{% if ROLE[u.rola] >= ROLE['operator'] %}<td role="cell" data-l="Ocena zbiorcza"><details class="potwierdz"><summary class="przycisk maly drugi">Oceń wszystkie…</summary><div class="potwierdz-pole">
+<form method="post" action="/rejestr/grupa" class="pion"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plugin_id" value="{{ g.plugin_id }}"><input type="hidden" name="nazwa" value="{{ g.nazwa }}">
+<label>Walidacja <select name="walidacja"><option value="">bez zmiany</option>{% for x in WALIDACJA_GRUPY %}<option>{{ x }}</option>{% endfor %}</select></label>
+<label>Odpowiedzialny <input name="odpowiedzialny" maxlength="200"></label>
+<label>Termin naprawy <input type="date" name="termin"></label>
+<label>Uzasadnienie <span class="podp">Wymagane przy fałszywym alarmie.</span><textarea name="uzasadnienie" rows="2"></textarea></label>
+<label>Których pozycji <select name="zakres"><option value="do_oceny">tylko do oceny ({{ g.do_oceny }})</option><option value="otwarte">wszystkich niezamkniętych</option></select></label>
+<button>Zapisz dla reguły</button></form><p class="drobne">Status się nie zmienia: zamknięcie każdej pozycji nadal wymaga dowodu naprawy.</p></div></details></td>{% endif %}</tr>
+{% endfor %}</tbody></table></div>
+{% else %}
+<div class="scroll"><table class="stos" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col"{% if sort == 'nr' %} aria-sort="ascending"{% endif %}><a href="/rejestr?sort=nr{{ parametry }}">Nr</a></th><th role="columnheader" scope="col"{% if sort == 'ryzyko' %} aria-sort="ascending"{% endif %}><a href="/rejestr?sort=ryzyko{{ parametry }}">Ryzyko</a></th><th role="columnheader" scope="col"{% if sort == 'alert' %} aria-sort="ascending"{% endif %}><a href="/rejestr?sort=alert{{ parametry }}">Alert</a></th><th role="columnheader" scope="col">Adres</th><th role="columnheader" scope="col">Parametr</th><th role="columnheader" scope="col"{% if sort == 'walidacja' %} aria-sort="ascending"{% endif %}><a href="/rejestr?sort=walidacja{{ parametry }}">Walidacja</a></th><th role="columnheader" scope="col"{% if sort == 'status' %} aria-sort="ascending"{% endif %}><a href="/rejestr?sort=status{{ parametry }}">Status</a></th><th role="columnheader" scope="col"{% if sort == 'termin' %} aria-sort="ascending"{% endif %}><a href="/rejestr?sort=termin{{ parametry }}">Odpowiedzialny / termin</a></th></tr></thead><tbody role="rowgroup">
+{% for r in lista %}
+<tr role="row"><td role="cell" data-l="Nr" class="mob-ukryj"><a href="/rejestr/{{ r.id }}">{{ r.id }}</a></td><td role="cell" data-l="Ryzyko"><span class="ryz {{ r.ryzyko }}">{{ r.ryzyko }}</span></td><td role="cell" data-l="Alert">{% set ap = alert_pl(r.plugin_id, r.nazwa) %}<a href="/rejestr/{{ r.id }}"{% if ap.oryginal %} title="{{ ap.oryginal }}"{% endif %}><strong>{{ ap.nazwa }}</strong></a>{% if ap.narzedzie and ap.narzedzie != "ZAP" %} <span class="znak narzedzie">{{ ap.narzedzie }}</span>{% endif %}{% set p = prio.get(r.id) %}{% if p %} <span class="prio prio-{{ p.poziom }}" title="Priorytet z Radaru Podatności dla {{ p.cve }}: {{ p.podstawa|join(', ') }}">{{ p.etykieta }}</span>{% elif r.cve %} <span class="znak" title="Identyfikatory CVE bez danych z Radaru">CVE</span>{% endif %}{% if r.jira_klucz %} <span class="znak">{{ r.jira_klucz }}</span>{% endif %}</td>
+<td role="cell" data-l="Adres" class="url" title="{{ r.url }}">{{ r.metoda }} {{ (r.url|sciezka_url)|truncate(90, True, '…', 0) }}{% if r.zasob_id and ZASOBY.get(r.zasob_id) %}<br><span class="drobne">{{ ZASOBY[r.zasob_id].nazwa }}</span>{% endif %}</td><td role="cell" data-l="Parametr" class="mob-ukryj">{{ r.parametr }}</td>
+<td role="cell" data-l="Walidacja"><span class="ocena {{ 'trwa' if r.walidacja == 'do oceny' else ('zakonczony' if r.walidacja == 'potwierdzona' else '') }}">{{ r.walidacja }}</span></td><td role="cell" data-l="Status" class="mob-ukryj">{{ r.status }}{% if r.status == 'niezweryfikowane' and r.przyczyna %}<br><span class="drobne" title="{{ r.przyczyna }}">{{ r.przyczyna|truncate(60, True, '…', 0) }}</span>{% endif %}{% if r.status in ZAMKNIETE and not (r.dowod_naprawy or r.dowod_plik) %} <span class="znak" title="Pozycja zamknięta przed wersją 1.1, bez dowodu naprawy">bez dowodu</span>{% endif %}</td>
+<td role="cell" data-l="Odpowiedzialny">{{ r.odpowiedzialny or '—' }}{% if r.termin %}<br>{% if r.id in zalegle %}<span class="znak zle" title="Termin naprawy minął">po terminie: {{ r.termin }}</span>{% else %}<span class="drobne">do {{ r.termin }}</span>{% endif %}{% endif %}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="8" class="pusto">Brak pozycji{% if filtr %} dla tych filtrów. <a href="/rejestr">Pokaż wszystkie</a>{% else %}. Dodaj alerty z <a href="/raporty">raportu</a>{% endif %}.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "_stronice.html" %}
+{% endif %}
+<details id="import" class="karta zwijana"><summary><h2>Import wyników modułów</h2></summary>
+<p class="drobne">Paczka ZIP w formacie <code>gaptally-import/1</code> z modułu zewnętrznego (np. spis powierzchni albo audyt WCAG). Panel sprawdza sumę SHA-256 każdego pliku z manifestem, przypisanie paczki do tego projektu i adresy ustaleń, a potem dopisuje ustalenia do rejestru. Paczkę zachowuje jako dowód. Opis formatu w <a href="/pomoc/import">pomocy</a>.</p>
+{% if ROLE[u.rola] >= ROLE['operator'] %}<form method="post" action="/rejestr/import" enctype="multipart/form-data" class="wiersz">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Paczka (.zip) <input type="file" name="paczka" accept=".zip,application/zip" required></label>
+<button>Sprawdź i zaimportuj</button></form>{% endif %}
+{% if importy %}<div class="scroll"><table class="stos" role="table"><caption class="drobne">Ostatnie importy</caption>
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Nr</th><th role="columnheader" scope="col">Zaimportowano</th><th role="columnheader" scope="col">Moduł</th><th role="columnheader" scope="col">Ustalenia</th><th role="columnheader" scope="col">Kto</th><th role="columnheader" scope="col">SHA-256 paczki</th></tr></thead><tbody role="rowgroup">
+{% for i in importy %}<tr role="row"><td role="cell" data-l="Nr">{{ i.id }}</td><td role="cell" data-l="Zaimportowano">{{ czas(i.zaimportowano) }}</td><td role="cell" data-l="Moduł">{{ i.modul }} {{ i.wersja_modulu }}</td><td role="cell" data-l="Ustalenia">{{ i.ustalen }} (nowe {{ i.nowe }}, pominięte {{ i.pominiete }})</td><td role="cell" data-l="Kto">{{ i.kto }}</td><td role="cell" data-l="SHA-256 paczki" class="url drobne" title="{{ i.sha256 }}">{{ i.sha256[:16] }}…</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+</details>
+{% endblock %}

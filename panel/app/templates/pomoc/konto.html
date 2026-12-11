@@ -1,0 +1,14 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<h2>Hasło</h2>
+<p>Hasło zmienisz na stronie <a href="/haslo">Zmień hasło</a>. Panel ocenia siłę hasła; po kilku nieudanych logowaniach konto blokuje się czasowo.</p>
+<h2>Logowanie dwuskładnikowe (TOTP)</h2>
+<p>Na stronie <a href="/konto/2fa">Konto</a> włączysz kod z aplikacji (Microsoft Authenticator, Google Authenticator, Aegis, 1Password i podobne). Zależnie od ustawień instalacji drugi składnik może być obowiązkowy dla administratorów albo dla wszystkich – wtedy panel nie wpuści dalej bez jego konfiguracji.</p>
+<div class="wskazowka"><strong>Nowy telefon?</strong> Poproś administratora o reset drugiego składnika; przy następnym logowaniu skonfigurujesz nową aplikację.</div>
+<h2>SSO</h2>
+<p>Gdy instalacja ma dostawcę tożsamości (OpenID Connect, np. Entra ID), na stronie logowania jest przycisk logowania przez SSO. Hasło i drugi składnik sprawdza wtedy dostawca. Rolę wyznaczają grupy u dostawcy; konto bez grupy z listy nie ma dostępu.</p>
+<h2>Sesja</h2>
+<p>Sesja kończy się po 30 minutach bezczynności albo po 8 godzinach. Niezapisane dane formularza wtedy przepadają.</p>
+<h2>Powiadomienia</h2>
+<p>Na stronie Konto wpiszesz adres e-mail i włączysz powiadomienia o zakończonych przebiegach (ocena, liczba alertów według ryzyka, nowe alerty wysokie; bez szczegółów podatności).</p>
+{% endblock %}

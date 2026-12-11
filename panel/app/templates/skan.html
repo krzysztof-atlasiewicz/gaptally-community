@@ -1,0 +1,100 @@
+{% extends "baza.html" %}{% block tytul %}Skan{% endblock %}
+{% block odswiez %}{% if trwa and not wstrzymane %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}{% block pasek_odswiezania %}{% if trwa %}{% set co = 5 %}{% include "_odswiezanie.html" %}{% endif %}{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Skan</h1>
+{% if zakres and (not trwa or obcy) %}<p class="opis">Cel <strong>{{ zakres.nazwa }}</strong>: <code>{{ zakres.url }}</code> (wersja {{ zakres.id }}, <a href="/zakres?cel={{ zakres.nazwa|urlencode }}">zmień</a>). Profil {{ profile[profil].nazwa }}: maksymalny czas pasywny {{ maks.pasywny }} min, aktywny {{ maks.aktywny }} min, plus {{ zapas }} min zapasu do końca okna.</p>{% endif %}</div></div>
+{% include "_stan_skanu.html" %}
+{% if trwa and not obcy %}
+<section class="karta" aria-live="polite">
+<h2>Postęp przebiegu {{ st.skan.przebieg }} ({{ st.skan.plan }})</h2>
+<div class="pasek" role="progressbar" aria-valuenow="{{ postep.procent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Postęp zadań planu"><div class="wypelnienie p{{ (postep.procent // 5) * 5 }}"></div></div>
+<p>{{ postep.procent }}% zadań planu · bieżące zadanie: <strong>{{ postep.biezace or '—' }}</strong></p>
+<ol class="zadania">{% for z in postep.oczekiwane %}<li class="{{ 'zrobione' if loop.index0 < postep.zakonczone|length else ('trwa' if loop.index0 == postep.zakonczone|length else '') }}">{{ z }}</li>{% endfor %}</ol>
+{% if ROLE[u.rola] >= ROLE['operator'] %}
+<details class="potwierdz"><summary class="przycisk niebezp-obrys">Zatrzymaj przebieg…</summary>
+<div class="potwierdz-pole"><p>Zatrzymać przebieg {{ st.skan.przebieg }}? Zostanie oznaczony jako przerwany, a raporty mogą być niepełne.</p>
+<form method="post" action="/skan/stop"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="niebezp">Tak, zatrzymaj przebieg teraz</button></form></div></details>
+{% endif %}
+<details class="zwin" open><summary>Wyjście ZAP (ostatnie wiersze, odświeżane co 5 s)</summary><pre class="log">{{ log }}</pre></details>
+</section>
+{% elif not zakres %}
+<section class="nastepny"><div><p class="etyk">Najpierw</p><p>Zapisz zakres planów: adres startowy, dozwolony prefiks i wyłączenia.</p></div><a class="przycisk zolty" href="/zakres">Ustaw zakres</a></section>
+{% else %}
+{% if cele|length > 1 %}
+<nav class="cele" aria-label="Wybór celu">
+<span class="etyk">Cel skanu</span>
+{% for c in cele %}<a href="/skan?cel={{ c.nazwa|urlencode }}" class="cel{{ ' wybrany' if c.nazwa == zakres.nazwa }}"{% if c.nazwa == zakres.nazwa %} aria-current="page"{% endif %}>{{ c.nazwa }}{% if aktywny and aktywny.nazwa == c.nazwa %} <span class="znak ok">aktywny</span>{% endif %}</a>{% endfor %}
+</nav>
+{% endif %}
+<nav class="cele" aria-label="Wybór profilu planu">
+<span class="etyk">Profil planu</span>
+{% for k in dostepne %}<a href="/skan?cel={{ zakres.nazwa|urlencode }}&amp;profil={{ k }}" class="cel{{ ' wybrany' if k == profil }}"{% if k == profil %} aria-current="true"{% endif %}>{{ profile[k].nazwa }}</a>{% endfor %}
+{% if 'api' not in dostepne %}<span class="drobne">Profil API: dodaj adres definicji OpenAPI w <a href="/zakres?cel={{ zakres.nazwa|urlencode }}">zakresie celu</a>.</span>{% endif %}
+</nav>
+<p class="drobne">{{ profile[profil].opis }}</p>
+{% if aktywny and (aktywny.nazwa != zakres.nazwa or (aktywny.profil or 'standardowy') != profil) %}<p class="drobne">Start zapisze najpierw plany celu {{ zakres.nazwa }} w profilu {{ profile[profil].nazwa }} (teraz aktywny jest {{ aktywny.nazwa }}, profil {{ profile[aktywny.profil or 'standardowy'].nazwa }}).</p>{% endif %}
+<div class="siatka">
+{% for plan in ['pasywny', 'aktywny'] %}
+{% set dobre = oceny[plan]|selectattr('1')|sort(attribute='0.do', reverse=True)|list %}
+{% set najblizsza = oceny[plan]|first %}
+<section class="karta">
+<h2>Przebieg {{ plan }} <span class="drobne">· {{ profile[profil].nazwa }}</span></h2>
+<p class="drobne">{% if plan == 'pasywny' %}Analiza pasywna, bez ładunków ataku, ale z ruchem do celu.{% else %}Jak pasywny oraz skan aktywny z ładunkami testowymi (np. XSS, SQLi). Tylko z pisemną akceptacją skanu aktywnego.{% endif %}{% if profil == 'api' %} Operacje z definicji OpenAPI są wywoływane, jeżeli ich ścieżki nie są wyłączone.{% endif %}</p>
+{% if dobre %}
+<p class="znak ok">Można uruchomić</p>
+<p class="drobne">{% set n = dobre|length %}{{ n }} {{ 'autoryzacja pozwala' if n == 1 else ('autoryzacje pozwalają' if n % 10 in (2,3,4) and n % 100 not in (12,13,14) else 'autoryzacji pozwala') }} na start. {{ dobre[0][2]|capitalize }}.</p>
+{% else %}
+<p class="znak zle">Start zablokowany</p>
+<p id="powod-{{ plan }}" class="drobne">{% if najblizsza %}Autoryzacja #{{ najblizsza[0].id }}: {{ najblizsza[2] }}.{% else %}Brak ważnej autoryzacji dla tego celu.{% endif %}
+{% if u.rola == 'administrator' %} <a href="/autoryzacje">Dodaj autoryzację</a>.{% else %} Autoryzację wpisuje administrator.{% endif %}</p>
+{% endif %}
+{% if oceny[plan] %}
+<details class="zwin"><summary>Ocena wszystkich autoryzacji ({{ oceny[plan]|length }})</summary>
+<table class="male"><thead><tr><th scope="col">Autoryzacja</th><th scope="col">Ocena teraz</th></tr></thead><tbody>
+{% for a, zgoda, powod, stop in oceny[plan] %}<tr class="{{ '' if zgoda else 'wyszarz' }}"><td>#{{ a.id }} {{ a.tryb }}<br><span class="drobne">{{ lokalny(a.od) }} – {{ lokalny(a.do) }}</span></td><td>{{ '✔' if zgoda else '✖' }} {{ powod }}</td></tr>{% endfor %}
+</tbody></table></details>
+{% endif %}
+{% if ROLE[u.rola] >= ROLE['operator'] and dobre %}
+<form method="post" action="/skan/start" class="pion">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ plan }}"><input type="hidden" name="cel" value="{{ zakres.nazwa }}"><input type="hidden" name="profil" value="{{ profil }}">
+  <label>Autoryzacja <select name="autoryzacja">{% for a, zgoda, powod, stop in dobre %}<option value="{{ a.id }}">#{{ a.id }} {{ a.tryb }}, okno do {{ lokalny(a.do)[11:] }}, {{ a.dokument }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="potwierdzam" value="1" required> Potwierdzam, że zakres planu odpowiada autoryzacji i nie trwa inna operacja na celu.</label>
+  {% if plan == 'aktywny' %}<label class="check"><input type="checkbox" name="potwierdzam_aktywny" value="1" required> Potwierdzam pisemną akceptację skanu aktywnego i dostępność kontaktu awaryjnego.</label>{% endif %}
+  <div><button>Uruchom przebieg {{ plan }} ({{ profile[profil].nazwa }})</button></div>
+</form>
+{% elif ROLE[u.rola] >= ROLE['operator'] %}
+<p><button disabled aria-describedby="powod-{{ plan }}">Uruchom przebieg {{ plan }}</button></p>
+{% endif %}
+{% if ROLE[u.rola] >= ROLE['operator'] and do_kolejki[plan] %}
+<details class="zwin"><summary>Zaplanuj start {{ plan }} (kolejka)</summary>
+<form method="post" action="/kolejka" class="pion">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="plan" value="{{ plan }}"><input type="hidden" name="cel" value="{{ zakres.nazwa }}"><input type="hidden" name="profil" value="{{ profil }}">
+  <label>Autoryzacja <select name="autoryzacja">{% for a, zgoda, powod in do_kolejki[plan] %}<option value="{{ a.id }}">#{{ a.id }} {{ a.tryb }}, {{ lokalny(a.od) }} – {{ lokalny(a.do)[11:] }}, {{ a.dokument }}</option>{% endfor %}</select></label>
+  <label>Start nie wcześniej niż <span class="podp" id="p-kol-{{ plan }}">czas polski; puste = początek okna albo teraz. Panel uruchomi przebieg, gdy skaner będzie wolny i okno na to pozwoli.</span>
+    <input type="datetime-local" name="start_po" aria-describedby="p-kol-{{ plan }}"></label>
+  <label class="check"><input type="checkbox" name="potwierdzam" value="1" required> Potwierdzam, że zakres planu odpowiada autoryzacji i w tym czasie nie będzie innej operacji na celu.</label>
+  {% if plan == 'aktywny' %}<label class="check"><input type="checkbox" name="potwierdzam_aktywny" value="1" required> Potwierdzam pisemną akceptację skanu aktywnego i dostępność kontaktu awaryjnego w tym czasie.</label>{% endif %}
+  <div><button class="drugi">Dodaj do kolejki</button></div>
+</form></details>
+{% endif %}
+</section>
+{% endfor %}
+</div>
+{% endif %}
+{% if kolejka %}
+<section class="karta" id="kolejka">
+<h2>Kolejka startów</h2>
+<p class="drobne">Pozycje uruchamiane są po kolei (bez równoległości), gdy minie godzina startu, skaner jest wolny i autoryzacja na to pozwala. Pozycja, której nie da się już uruchomić w oknie, zostaje odrzucona z powodem.</p>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Nr</th><th role="columnheader" scope="col">Stan</th><th role="columnheader" scope="col">Cel i plan</th><th role="columnheader" scope="col">Start nie wcześniej</th><th role="columnheader" scope="col">Autoryzacja</th><th role="columnheader" scope="col">Dodał</th><th role="columnheader" scope="col"><span class="vh">Akcje</span></th></tr></thead><tbody role="rowgroup">
+{% for k in kolejka %}<tr role="row" id="kol-{{ k.id }}" class="{{ '' if k.status in ('oczekuje', 'uruchamianie') else 'wyszarz' }}">
+<td role="cell" data-l="Nr">{{ k.id }}</td>
+<td role="cell" data-l="Stan"><span class="kolejka-stan {{ k.status }}">{{ k.status }}</span>{% if k.przebieg_id %}<br><a href="/przebiegi/{{ k.przebieg_id }}">przebieg {{ k.przebieg_id }}</a>{% endif %}{% if k.powod %}<br><span class="drobne">{{ k.powod }}</span>{% endif %}</td>
+<td role="cell" data-l="Cel i plan">{{ k.cel }} · {{ k.plan }} · {{ profile[k.profil or 'standardowy'].nazwa }}</td>
+<td role="cell" data-l="Start nie wcześniej">{{ lokalny(k.start_po) }}{% if k.status == 'oczekuje' %}<br><span class="drobne">{{ k.start_po|wzgledny }}</span>{% endif %}</td>
+<td role="cell" data-l="Autoryzacja">#{{ k.autoryzacja_id }}</td>
+<td role="cell" data-l="Dodał">{{ k.utworzyl }}</td>
+<td role="cell" data-l="">{% if k.status == 'oczekuje' and ROLE[u.rola] >= ROLE['operator'] %}<form method="post" action="/kolejka/{{ k.id }}/anuluj"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly drugi">Anuluj</button></form>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}

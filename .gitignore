@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.zip
+.pytest_cache/
+tools/ux/s0*/
+tools/ux/node_modules/
+sbom/

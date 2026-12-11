@@ -1,0 +1,38 @@
+{% extends "baza.html" %}{% block tytul %}Zgłoszenie {{ z.id }}{% endblock %}
+{% block tresc %}
+<p class="drobne"><a href="/zgloszenia">← Zgłoszenia</a></p>
+<div class="naglowek"><div><h1>Zgłoszenie {{ z.id }}: {{ z.tytul }}</h1>
+<p class="opis"><span class="znak zgl-status {{ z.status|replace(' ', '-')|replace('ą','a')|replace('ę','e') }}">{{ z.status }}</span> · {{ Z.RODZAJE[z.rodzaj] }} · {{ z.nazwa_zglaszajacego or z.zglaszajacy }} · {{ lokalny(z.utworzono) }}{% if z.strona %} · strona <a href="{{ z.strona }}"><code>{{ z.strona }}</code></a>{% endif %}</p></div>
+{% if admin %}<a class="przycisk drugi" href="/zgloszenia/{{ z.id }}/paczka.zip">Paczka ZIP dla wsparcia</a>{% endif %}</div>
+<div class="siatka-2">
+<div>
+<section class="karta"><h2>Opis</h2><p class="zawijaj">{{ z.opis }}</p></section>
+{% set obrazy = pliki|selectattr('typ', 'in', ['image/png', 'image/jpeg', 'image/gif', 'image/webp'])|list %}
+{% if obrazy %}<section class="karta"><h2>Obrazy</h2>
+{% for p in obrazy %}<figure><img class="zalacznik-obraz" src="/zgloszenia/{{ z.id }}/pliki/{{ p.id }}" alt="{{ 'Zrzut ekranu' if p.zrzut else 'Załącznik' }} {{ p.nazwa }}"><figcaption class="drobne">{{ 'Zrzut ekranu · ' if p.zrzut }}{{ p.nazwa }} · {{ (p.rozmiar / 1024)|round(1) }} KB · <a href="/zgloszenia/{{ z.id }}/pliki/{{ p.id }}?pobierz=1">pobierz</a></figcaption></figure>{% endfor %}
+</section>{% endif %}
+<section class="karta"><h2>Załączniki</h2>
+{% if pliki %}<table class="male"><thead><tr><th scope="col">Plik</th><th scope="col">Rozmiar</th><th scope="col">SHA-256</th></tr></thead><tbody>
+{% for p in pliki %}<tr><td><a href="/zgloszenia/{{ z.id }}/pliki/{{ p.id }}?pobierz=1">{{ p.nazwa }}</a>{{ ' (zrzut ekranu)' if p.zrzut }}</td><td>{{ (p.rozmiar / 1024)|round(1) }} KB</td><td><code>{{ p.sha256[:16] }}…</code></td></tr>{% endfor %}
+</tbody></table>{% else %}<p>Bez załączników.</p>{% endif %}
+</section>
+</div>
+<div>
+<section class="karta"><h2>Obsługa</h2>
+{% if admin %}
+<form method="post" action="/zgloszenia/{{ z.id }}" class="pion"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Status <select name="status">{% for s in Z.STATUSY %}<option {{ 'selected' if s == z.status }}>{{ s }}</option>{% endfor %}</select></label>
+<label>Notatka dla zgłaszającego <textarea name="notatka" maxlength="5000" rows="5">{{ z.notatka or '' }}</textarea></label>
+<div><button>Zapisz</button></div></form>
+{% else %}
+<p>{% if z.notatka %}<strong>Notatka administratora:</strong></p><p class="zawijaj">{{ z.notatka }}{% else %}Administrator jeszcze nie odpowiedział.{% endif %}</p>
+{% endif %}
+{% if z.zmieniono %}<p class="drobne">Ostatnia zmiana: {{ z.zmienil }}, {{ lokalny(z.zmieniono) }}</p>{% endif %}
+</section>
+<section class="karta"><h2>Dane diagnostyczne</h2>
+{% if diag %}<table class="kv male"><tbody>{% set nazwy = {'wersja_panelu': 'Wersja panelu', 'czas': 'Czas', 'strona': 'Strona', 'rola': 'Rola', 'projekt': 'Projekt', 'skaner': 'Skaner', 'obraz_zap': 'Obraz ZAP', 'ostatni_przebieg': 'Ostatni przebieg w projekcie', 'przegladarka': 'Przeglądarka'} %}{% for k, v in diag.items() %}<tr><th scope="row">{{ nazwy.get(k, k) }}</th><td>{{ v or '—' }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>Zgłaszający nie dołączył danych diagnostycznych.</p>{% endif %}
+</section>
+</div>
+</div>
+{% endblock %}

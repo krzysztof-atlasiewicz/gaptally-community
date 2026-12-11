@@ -1,0 +1,25 @@
+{% extends "baza.html" %}{% block tytul %}Raport {{ r.rdzen }}{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Alerty raportu</h1>
+<p class="drobne"><code>{{ r.rdzen }}</code> · {{ r.narzedzie }} · wygenerowano {{ r.wygenerowano }}{% if przebieg_id %} · <a href="/przebiegi/{{ przebieg_id }}">przebieg #{{ przebieg_id }}</a>{% endif %} · <a href="/pliki/raporty/{{ r.rdzen }}.html" download>raport HTML</a></p></div><div class="akcje"><a class="przycisk" href="/raporty/{{ r.rdzen }}/pdf">Raport PDF</a> <a class="przycisk drugi" href="/porownanie?b={{ r.rdzen }}">Porównaj z poprzednim</a></div></div>
+<p class="info">Alert ZAP to wynik narzędzia, który przed uznaniem za podatność wymaga oceny. Brak alertu nie dowodzi braku podatności.</p>
+{% set liczby = {} %}{% for a in r.alerty %}{% set _ = liczby.update({a.ryzyko: liczby.get(a.ryzyko, 0) + 1}) %}{% endfor %}
+<div class="chipy">{% for x in ['Wysokie','Średnie','Niskie','Informacyjne'] %}<span class="chip"><span class="ryz {{ x }}">{{ x }}</span> {{ liczby.get(x, 0) }}</span>{% endfor %}</div>
+{% if ROLE[u.rola] >= ROLE['operator'] %}
+<form method="post" action="/raporty/{{ r.rdzen }}/do-rejestru" class="wiersz karta">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Dodaj do rejestru alerty o ryzyku co najmniej <select name="ryzyko"><option value="3">Wysokie</option><option value="2">Średnie</option><option value="1" selected>Niskie</option><option value="0">Informacyjne</option></select></label>
+  <button>Dodaj do rejestru</button>
+  <span class="drobne">Pozycje już obecne w rejestrze (ta sama reguła, URL, metoda i parametr) są pomijane.</span>
+</form>
+{% endif %}
+<div class="scroll"><table class="stos" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Ryzyko</th><th role="columnheader" scope="col">Alert</th><th role="columnheader" scope="col">Reguła</th><th role="columnheader" scope="col">Pewność</th><th role="columnheader" scope="col">CWE</th><th role="columnheader" scope="col" class="liczba">Wystąpienia</th></tr></thead><tbody role="rowgroup">
+{% for a in r.alerty %}
+<tr role="row"><td role="cell" data-l="Ryzyko"><span class="ryz {{ a.ryzyko }}">{{ a.ryzyko }}</span></td>
+<td role="cell" data-l="Alert"><details><summary>{{ a.nazwa }}</summary>{% if a.nazwa_zap %}<p class="drobne">Reguła ZAP {{ a.plugin_id }}: {{ a.nazwa_zap }}</p>{% endif %}<p>{{ a.opis }}</p><p><strong>Rozwiązanie:</strong> {{ a.rozwiazanie }}</p>
+<div class="scroll"><table class="male"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Metoda</th><th role="columnheader" scope="col">URL</th><th role="columnheader" scope="col">Parametr</th><th role="columnheader" scope="col">Dowód</th></tr></thead><tbody role="rowgroup">{% for i in a.instancje[:50] %}<tr role="row"><td>{{ i.metoda }}</td><td class="url">{{ i.url }}</td><td>{{ i.parametr }}</td><td class="url">{{ i.dowod }}</td></tr>{% endfor %}</tbody></table></div></details></td>
+<td role="cell" data-l="Reguła">{{ a.plugin_id }}</td><td role="cell" data-l="Pewność">{{ a.pewnosc }}</td><td role="cell" data-l="CWE">{{ a.cwe }}</td><td role="cell" data-l="Wystąpienia" class="liczba">{{ a.liczba }}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="6" class="pusto">Brak alertów w raporcie.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

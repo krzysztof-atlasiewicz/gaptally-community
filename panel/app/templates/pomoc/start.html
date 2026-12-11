@@ -1,0 +1,48 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+{% set uprawnienia = {'Zakres': 'operator', 'Autoryzacja': 'administrator', 'Skan': 'operator', 'Raport': 'podglad', 'Rejestr': 'operator'} %}
+{% set jak = {
+  'Zakres': 'Wybierz cel z listy dozwolonych, sprawdź prefiks (granicę skanu) i wpisz wyłączenia, np. wylogowanie albo usuwanie danych. Panel zapisze oba plany (pasywny i aktywny) naraz.',
+  'Autoryzacja': 'Wpisz pisemną zgodę klienta: cel, tryb (pasywny albo aktywny), okno czasowe, sygnaturę dokumentu i osobę zatwierdzającą. Dołącz PDF zgody – po dołączeniu nie da się go podmienić.',
+  'Skan': 'Wybierz profil planu i autoryzację, zaznacz potwierdzenia i uruchom przebieg. Pasek postępu pokazuje zadania planu; skan zatrzyma się sam najpóźniej o końcu okna.',
+  'Raport': 'Po przebiegu otwórz raport: alerty pogrupowane według ryzyka, pliki HTML i JSON z ZAP oraz raport PDF dla klienta.',
+  'Rejestr': 'Przenieś alerty do rejestru i oceń każdy: potwierdzona albo fałszywy alarm. Potwierdzonym nadaj odpowiedzialnego i termin; po naprawie zrób retest.'} %}
+<p>Panel prowadzi każdy skan przez pięć stacji. Poniżej jest stan Twojego bieżącego projektu{% if u.projekt_nazwa %} (<strong>{{ u.projekt_nazwa }}</strong>){% endif %}, policzony teraz – zielone kroki są już gotowe. Twoja rola: <strong>{{ NAZWY_RO[u.rola] }}</strong>.</p>
+
+<h2>Pierwszy skan w pięciu krokach</h2>
+<ol class="lista-kontrolna">
+{% for s in trasa %}
+{% set moze = ROLE[u.rola] >= ROLE[uprawnienia[s.nazwa]] %}
+<li class="{{ s.stan }}"><span class="lk-znak" aria-hidden="true">{{ '✓' if s.stan == 'ok' else s.nr }}</span>
+<span><strong>{{ s.nr }}. {{ s.nazwa }}</strong> <span class="vh">{{ {'ok': 'gotowe', 'brak': 'do zrobienia', 'uwaga': 'wymaga uwagi', 'trwa': 'w toku'}[s.stan] }}</span>
+<span class="lk-opis">{{ s.opis }}</span>
+<span class="lk-opis">{{ jak[s.nazwa] }}{% if not moze %} Ten krok wykonuje {{ NAZWY_RO[uprawnienia[s.nazwa]] }}{{ ' lub administrator' if uprawnienia[s.nazwa] == 'operator' }}.{% endif %}</span></span>
+<a class="lk-akcja" href="{{ s.link }}">{{ s.akcja if moze else 'Zobacz' }} →</a></li>
+{% endfor %}
+</ol>
+
+{% if pierwsze %}
+<h2>Pierwsze uruchomienie (administrator)</h2>
+<p>Najprościej przejść przez <a href="/start">kreator pierwszego uruchomienia</a>: pokazuje, które kroki są już gotowe (instalacja, dozwolone cele wykonawcy, konto z 2FA, projekt, zakres, autoryzacja z plikiem zgody, pierwszy przebieg, rejestr), i prowadzi do właściwej strony. Lista poniżej opisuje to samo.</p>
+<p>Te ustawienia robi się raz na instalację. Stan jest sprawdzany przy każdym otwarciu tej strony.</p>
+<ol class="lista-kontrolna">
+{% for k in pierwsze %}
+<li class="{{ 'ok' if k.ok else 'brak' }}"><span class="lk-znak" aria-hidden="true">{{ '✓' if k.ok else loop.index }}</span>
+<span><strong>{{ k.nazwa }}</strong> <span class="vh">{{ 'gotowe' if k.ok else 'do zrobienia' }}</span><span class="lk-opis">{{ k.opis }}</span></span>
+<a class="lk-akcja" href="{{ k.link }}">{{ k.akcja }} →</a></li>
+{% endfor %}
+</ol>
+{% endif %}
+
+<h2>Trzy zasady, które warto znać od początku</h2>
+<ul>
+<li><strong>Bez ważnej autoryzacji nie ma skanu.</strong> Przycisk startu jest nieaktywny, a obok widać powód (np. „okno jeszcze się nie zaczęło”). Zobacz <a href="/pomoc/blokady">Dlaczego coś jest zablokowane</a>.</li>
+<li><strong>Kod 0 to nie wszystko.</strong> Panel uznaje przebieg za udany dopiero, gdy są nowe raporty, zakończyły się wszystkie zadania i crawler przeglądarkowy coś znalazł. Zobacz <a href="/pomoc/zakonczenie">Kiedy przebieg jest udany</a>.</li>
+<li><strong>Skan dotyka tylko celu.</strong> Wszystko poza prefiksem jest wyłączone, a wykonawca na serwerze sprawdza to niezależnie od panelu.</li>
+</ul>
+
+<h2>Gdy coś nie działa</h2>
+<p>Przycisk <strong>Zgłoś problem</strong> w prawym dolnym rogu każdej strony otwiera formularz w nowej karcie. Strona z problemem zostaje otwarta, więc możesz zrobić jej zrzut ekranu i dołączyć pliki. Szczegóły: <a href="/pomoc/zgloszenia">Zgłaszanie problemów</a>.</p>
+
+<form method="post" action="/pomoc/przewodnik" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">{% if przewodnik_ukryty %}<input type="hidden" name="pokaz" value="1"><button class="link">Pokazuj znowu zaproszenie do szybkiego startu na pulpicie</button>{% else %}<button class="link">Nie pokazuj zaproszenia na pulpicie</button>{% endif %}</form>
+{% endblock %}

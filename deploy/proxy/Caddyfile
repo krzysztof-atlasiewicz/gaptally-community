@@ -1,0 +1,20 @@
+# GapTally ZAP Panel za Caddy (przykład, od 0.13). Caddy sam pobiera i odnawia certyfikat (ACME) albo używa
+# certyfikatu wewnętrznego (tls internal) dla sieci bez dostępu do internetu.
+# W /etc/gaptally-zap/panel.env ustaw GTZ_PANEL_URL=https://panel.example.pl i GTZ_HTTPS=1,
+# potem sudo gaptally przeladuj (kontener panelu dostaje nowe ustawienia).
+
+panel.example.pl {
+	# tls internal            # odkomentuj w sieci bez dostępu do internetu (certyfikat z lokalnego CA Caddy)
+
+	# dostęp tylko z sieci firmowej i VPN (dostosuj albo usuń świadomie)
+	@obcy not remote_ip 10.0.0.0/8 192.168.0.0/16
+	respond @obcy 403
+
+	request_body {
+		max_size 64MB
+	}
+
+	reverse_proxy 127.0.0.1:8095 {
+		header_up X-Forwarded-Proto https
+	}
+}

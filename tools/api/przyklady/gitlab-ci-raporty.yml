@@ -1,0 +1,34 @@
+# Semgrep, Trivy i Nuclei w GitLab CI, wyniki do rejestru GapTally z bramką na ryzyku wysokim (1.0.0-rc17).
+# Skanery w kontenerach; wysyłka z runnera typu shell z tagiem "gaptally" na serwerze panelu (panel słucha
+# tylko na localhost) albo przez tunel lub proxy z TLS. Zmienne CI/CD (masked, protected): GAPTALLY_URL, GAPTALLY_TOKEN.
+stages: [skan, rejestr]
+
+semgrep:
+  stage: skan
+  image: semgrep/semgrep
+  script:
+    - semgrep scan --config auto --sarif --output semgrep.sarif || true
+  artifacts: {paths: [semgrep.sarif], when: always, expire_in: 30 days}
+
+trivy:
+  stage: skan
+  image: {name: aquasec/trivy:latest, entrypoint: [""]}
+  script:
+    - trivy fs --format sarif --output trivy.sarif .
+  artifacts: {paths: [trivy.sarif], when: always, expire_in: 30 days}
+
+nuclei:
+  stage: skan
+  image: {name: projectdiscovery/nuclei:latest, entrypoint: [""]}
+  script:
+    # tylko środowisko testowe, na które jest zgoda właściciela
+    - nuclei -u "$ADRES_TESTOWY" -jsonl -o nuclei.jsonl || true
+  artifacts: {paths: [nuclei.jsonl], when: always, expire_in: 30 days}
+
+gaptally:
+  stage: rejestr
+  tags: [gaptally]
+  script:
+    - kod=0; for f in semgrep.sarif trivy.sarif nuclei.jsonl; do [ -s "$f" ] && { python3 tools/api/gaptally_raport.py "$f" --prog wysokie || kod=$?; }; done; exit $kod
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

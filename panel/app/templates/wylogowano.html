@@ -1,0 +1,10 @@
+{% extends "baza.html" %}{% block tytul %}Wylogowano{% endblock %}
+{% block tresc %}
+<section class="karta waska">
+<p class="logo-duze"><span class="mark" aria-hidden="true">G</span>ZAP Panel</p>
+<h1>Wylogowano z panelu</h1>
+{% if wyloguj_idp %}<p>Sesja u dostawcy tożsamości ({{ sso_nazwa }}) może nadal trwać. Na wspólnym komputerze wyloguj się także tam.</p>
+<p class="przyciski"><a class="przycisk" href="{{ wyloguj_idp }}">Wyloguj też z {{ sso_nazwa }}</a> <a class="przycisk drugi" href="/logowanie">Zaloguj ponownie</a></p>
+{% else %}<p><a class="przycisk" href="/logowanie">Zaloguj ponownie</a></p>{% endif %}
+</section>
+{% endblock %}

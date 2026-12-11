@@ -1,0 +1,46 @@
+---
+# ZAP Automation Framework – przebieg PASYWNY (crawler + analiza pasywna, bez ataków)
+# Szablon GapTally ZAP Panel 0.1 (na bazie planu 1.0). Sekcję env generuje panel – nie edytować ręcznie.
+# Zawiera wyłącznie standardowe zadania ZAP; nie zawiera zadań "script" ani własnego kodu.
+#
+# ZAKRES: jedyne miejsce zakresu to sekcja env.contexts. Musi być identyczna w obu planach
+# i zgodna z autoryzacją zarejestrowaną w panelu.
+# UWAGA: przebieg pasywny generuje ruch do celu (crawler i przeglądarka headless wykonują żądania).
+#
+# CZAS: łączny limit zadań = spider 10 + spiderAjax 10 + passiveScan-wait 5 = 25 min
+# (plus ok. 1–2 min startu i raportów). Zmiana limitów = zmiana planu (wpis w rejestrze, arkusz "Przebiegi").
+{{ENV}}
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+      enableTags: false
+  - type: spider
+    parameters:
+      context: "zakres"
+      maxDuration: 10
+      maxDepth: 5
+  - type: spiderAjax
+    parameters:
+      context: "zakres"
+      maxDuration: 10
+      maxCrawlDepth: 5
+      numberOfBrowsers: 1
+      browserId: "firefox-headless"
+      inScopeOnly: true
+      scopeCheck: "Strict"
+      logoutAvoidance: true
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "/zap/wrk/raporty"
+      reportFile: "{{yyyy-MM-dd-HHmmss}}-pasywny"
+      reportTitle: "ZAP – przebieg pasywny (GapTally)"
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "/zap/wrk/raporty"
+      reportFile: "{{yyyy-MM-dd-HHmmss}}-pasywny"

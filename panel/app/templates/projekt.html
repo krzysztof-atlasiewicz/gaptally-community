@@ -1,0 +1,133 @@
+{% extends "baza.html" %}{% block tytul %}Projekt {{ p.nazwa }}{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><p class="drobne"><a href="/projekty">Projekty</a></p><h1>{{ p.nazwa }}{% if p.archiwum %} <span class="ocena">archiwum od {{ lokalny(p.archiwum)[:10] }}</span>{% endif %}</h1>
+<p class="opis">Utworzył {{ p.utworzyl }}, {{ lokalny(p.utworzono) }}.{% if p.id != u.projekt and not p.archiwum %} Aby wpisać cele i autoryzacje tego projektu, przełącz się na niego w nagłówku.{% endif %}</p></div></div>
+<div class="siatka">
+<section class="karta">
+<h2>Dane projektu</h2>
+<form method="post" action="/projekty/{{ p.id }}" class="pion">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Klient <input name="klient" maxlength="200" value="{{ p.klient or '' }}" autocomplete="off"></label>
+  <label>Prefiksy adresów <span class="podp" id="p-pref">jeden w linii; cele i autoryzacje projektu muszą leżeć pod jednym z nich</span><textarea name="prefiksy" rows="4" aria-describedby="p-pref">{{ pref }}</textarea></label>
+  <label>Opis <textarea name="opis" rows="3" maxlength="2000">{{ p.opis or '' }}</textarea></label>
+  <div><button>Zapisz</button></div>
+</form>
+{% if cele_p %}<p class="drobne">Cele projektu: {% for c in cele_p %}<code>{{ c.nazwa }}</code> ({{ c.prefiks }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+</section>
+<section class="karta">
+<h2>Członkowie</h2>
+<p class="drobne">Administratorzy widzą wszystkie projekty i nie są tu wymieniani.</p>
+<div class="scroll"><table class="male"><thead><tr><th scope="col">Konto</th><th scope="col">Rola w projekcie</th><th scope="col"><span class="vh">Akcje</span></th></tr></thead><tbody>
+{% for c in czlonkowie %}<tr class="{{ '' if c.aktywny else 'wyszarz' }}"><td><strong>{{ c.login }}</strong><br><span class="drobne">{{ c.nazwa }}</span></td>
+<td>{{ NAZWY_RO[c.rola] }}{% if c.rola == 'operator' and c.rola_konta == 'podglad' %}<br><span class="drobne">konto ma tylko podgląd</span>{% endif %}</td>
+<td><form method="post" action="/projekty/{{ p.id }}/czlonkowie/{{ c.uzytkownik_id }}/usun"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly drugi" aria-label="Usuń {{ c.login }} z projektu">Usuń</button></form></td></tr>
+{% else %}<tr><td colspan="3" class="pusto">Brak członków.</td></tr>{% endfor %}</tbody></table></div>
+{% if not p.archiwum %}
+{% if konta %}<form method="post" action="/projekty/{{ p.id }}/czlonkowie" class="wiersz">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Konto <select name="uzytkownik">{% for k in konta %}<option value="{{ k.id }}">{{ k.login }} ({{ NAZWY_RO[k.rola] }})</option>{% endfor %}</select></label>
+  <label>Rola <select name="rola"><option value="podglad">podgląd</option><option value="operator">operator</option><option value="wlasciciel">właściciel systemu</option></select></label>
+  <button class="maly">Dodaj</button>
+</form>{% else %}<p class="drobne">Wszystkie aktywne konta operatorów i podglądu są już członkami. Nowe konta dodasz na stronie <a href="/uzytkownicy">Użytkownicy</a>.</p>{% endif %}
+{% endif %}
+</section>
+</div>
+<div class="siatka">
+<section class="karta" id="webhooki">
+<h2>Webhooki</h2>
+<p class="drobne">Jak działają powiadomienia i zgłoszenia w Jira: <a href="/pomoc/integracje">pomoc o integracjach</a>.</p>
+<p class="drobne">Komunikaty o zdarzeniach projektu do kanału Teams (Workflows, karta Adaptive Card), Slack, czatu Telegram (bot) albo własnego systemu (JSON z podpisem HMAC-SHA256 w nagłówku <code>X-GapTally-Podpis</code>). Treść jak w e-mailu: bez szczegółów podatności. Dozwolone hosty: {{ hosty|join(', ') }}. Adres webhooka po zapisie jest ukryty.</p>
+<div class="scroll"><table class="male"><thead><tr><th scope="col">Webhook</th><th scope="col">Zdarzenia</th><th scope="col">Ostatnio</th><th scope="col"><span class="vh">Akcje</span></th></tr></thead><tbody>
+{% for w in haki %}<tr class="{{ '' if w.aktywny else 'wyszarz' }}"><td><strong>{{ w.nazwa }}</strong><br><span class="drobne">{{ RODZAJE[w.rodzaj] }} · <code>{{ maska(w.url) }}</code></span></td>
+<td class="drobne">{% for z in w.zdarzenia|fromjson %}{{ ZDARZENIA[z] }}{{ ', ' if not loop.last }}{% endfor %}</td>
+<td class="drobne">{{ w.wynik or '—' }}{% if w.ostatnio %}<br>{{ lokalny(w.ostatnio) }}{% endif %}</td>
+<td><div class="akcje">
+<form method="post" action="/projekty/{{ p.id }}/webhooki/{{ w.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly drugi" aria-label="Wyślij test do {{ w.nazwa }}">Test</button></form>
+<form method="post" action="/projekty/{{ p.id }}/webhooki/{{ w.id }}/{{ 'wylacz' if w.aktywny else 'wlacz' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly drugi" aria-label="{{ 'Wyłącz' if w.aktywny else 'Włącz' }} {{ w.nazwa }}">{{ 'Wyłącz' if w.aktywny else 'Włącz' }}</button></form>
+<details class="potwierdz"><summary class="przycisk maly niebezp-obrys">Usuń…</summary><div class="potwierdz-pole"><p>Usunąć webhook {{ w.nazwa }}?</p>
+<form method="post" action="/projekty/{{ p.id }}/webhooki/{{ w.id }}/usun"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly niebezp">Tak, usuń</button></form></div></details>
+</div></td></tr>
+{% else %}<tr><td colspan="4" class="pusto">Brak webhooków.</td></tr>{% endfor %}</tbody></table></div>
+{% if not p.archiwum %}
+<details class="zwin" {{ 'open' if not haki }}><summary>Nowy webhook</summary>
+<form method="post" action="/projekty/{{ p.id }}/webhooki" class="siatka-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nazwa <input name="nazwa" required maxlength="60" autocomplete="off" placeholder="np. kanał Bezpieczeństwo"></label>
+  <label>Rodzaj <select name="rodzaj">{% for k, n in RODZAJE.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+  <label class="cala">Adres webhooka <span class="podp" id="p-hak">Teams: adres z przepływu „Publikuj w kanale po otrzymaniu żądania webhook”; Slack: Incoming Webhook; Telegram: https://api.telegram.org/bot&lt;token&gt;/sendMessage</span><input name="url" required type="url" autocomplete="off" aria-describedby="p-hak"></label>
+  <label>Sekret podpisu albo czat <span class="podp">JSON: sekret, min. 16 znaków; Telegram: identyfikator czatu lub @kanał</span><input name="sekret" type="password" autocomplete="new-password"></label>
+  <fieldset class="szablony cala"><legend>Zdarzenia</legend>
+  <div class="dni">{% for k, n in ZDARZENIA.items() %}<label class="check"><input type="checkbox" name="zdarzenia" value="{{ k }}"{{ ' checked' if k != 'monitoring' }}> {{ n }}</label>{% endfor %}</div></fieldset>
+  <div class="cala"><button>Dodaj webhook</button></div>
+</form></details>
+{% endif %}
+</section>
+<section class="karta" id="jira">
+<h2>Jira</h2>
+<p class="drobne">Operator tworzy zgłoszenie z potwierdzonej pozycji rejestru (pojedynczo albo zbiorczo); klucz zgłoszenia zapisuje się przy pozycji. Zgłoszenie zawiera adres, parametr, skrócony dowód i rozwiązanie, więc te dane trafiają do Jira. Panel używa REST API v2 (Jira Cloud i Data Center). Token po zapisie nie jest pokazywany.</p>
+{% if jira %}<p><span class="znak ok">skonfigurowana</span> {{ jira.url }}, projekt <code>{{ jira.klucz }}</code>, typ {{ jira.typ }}, {{ 'Jira Cloud (' ~ jira.login ~ ')' if jira.uwierz == 'cloud' else 'token osobisty (Data Center)' }} · zmienił {{ jira.zmienil }}, {{ lokalny(jira.zmieniono) }}</p>{% endif %}
+{% if not p.archiwum %}
+<details class="zwin" {{ 'open' if not jira }}><summary>{{ 'Zmień konfigurację' if jira else 'Połącz z Jira' }}</summary>
+<form method="post" action="/projekty/{{ p.id }}/jira" class="siatka-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="cala">Adres Jira <input name="url" required type="url" value="{{ jira.url if jira else '' }}" placeholder="https://firma.atlassian.net" autocomplete="off"></label>
+  <label>Klucz projektu Jira <input name="klucz" required maxlength="20" value="{{ jira.klucz if jira else '' }}" placeholder="SEC" autocomplete="off"></label>
+  <label>Typ zgłoszenia <input name="typ" required maxlength="40" value="{{ jira.typ if jira else 'Bug' }}" autocomplete="off"></label>
+  <label>Uwierzytelnienie <select name="uwierz"><option value="cloud" {{ 'selected' if not jira or jira.uwierz == 'cloud' }}>Jira Cloud: e-mail + token API</option><option value="pat" {{ 'selected' if jira and jira.uwierz == 'pat' }}>Data Center: token osobisty</option></select></label>
+  <label>E-mail konta <span class="podp">tylko Jira Cloud</span><input name="login" type="email" value="{{ jira.login or '' if jira else '' }}" autocomplete="off"></label>
+  <label class="cala">Token <span class="podp" id="p-tok">{{ 'puste = bez zmian' if jira else 'wymagany' }}</span><input name="token" type="password" autocomplete="new-password" aria-describedby="p-tok"></label>
+  <label class="check"><input type="checkbox" name="priorytet" value="1" {{ 'checked' if not jira or jira.priorytet }}> Priorytet z poziomu ryzyka (High, Medium, Low, Lowest)</label>
+  <label class="check"><input type="checkbox" name="termin" value="1" {{ 'checked' if not jira or jira.termin }}> Termin naprawy jako „Due date”</label>
+  <div class="cala"><button>Zapisz konfigurację Jira</button></div>
+</form></details>
+{% if jira %}<details class="potwierdz"><summary class="przycisk maly niebezp-obrys">Odłącz Jira…</summary><div class="potwierdz-pole"><p>Usunąć konfigurację i token? Klucze zgłoszeń przy pozycjach rejestru zostaną.</p>
+<form method="post" action="/projekty/{{ p.id }}/jira/usun"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly niebezp">Tak, odłącz</button></form></div></details>{% endif %}
+{% endif %}
+</section>
+<section class="karta" id="konsola">
+<h2>Konsola globalna</h2>
+<p class="drobne">Podsumowanie projektu dla konsoli wszystkich audytów. Ruch idzie tylko z tej maszyny na zewnątrz, konsola niczego tu nie uruchamia. Domyślnie nic nie jest wysyłane; poziom ustaw zgodnie z pisemną zgodą klienta. Lista ustaleń nie zawiera adresów, parametrów ani dowodów.</p>
+<p>{% if konsola.wlaczona %}<span class="znak ok">konsola skonfigurowana</span> węzeł <code>{{ konsola.wezel }}</code>{% else %}<span class="znak">konsola nieskonfigurowana na tym serwerze</span>{% endif %} · obecny poziom: <strong>{{ POZIOMY[p.konsola] }}</strong>{% if p.konsola_wyslano %} · ostatnia wysyłka {{ lokalny(p.konsola_wyslano) }}{% endif %}</p>
+<form method="post" action="/projekty/{{ p.id }}/konsola" class="siatka-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Poziom zgody <select name="poziom">{% for k, n in POZIOMY.items() %}<option value="{{ k }}"{{ ' selected' if k == p.konsola }}>{{ n }}</option>{% endfor %}</select></label>
+  <div class="cala"><button>Zapisz poziom</button></div>
+</form>
+<p class="przyciski"><a class="przycisk drugi maly" href="/projekty/{{ p.id }}/podsumowanie.json?poziom=stan">Podgląd: stan</a> <a class="przycisk drugi maly" href="/projekty/{{ p.id }}/podsumowanie.json?poziom=ustalenia">Podgląd: ustalenia</a>
+{% if konsola.wlaczona and p.konsola != 'brak' %}<form method="post" action="/projekty/{{ p.id }}/konsola/wyslij" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly">Wyślij teraz</button></form>{% endif %}</p>
+</section>
+<section class="karta" id="api">
+<h2>Tokeny API</h2>
+<p class="drobne">Zakresy tokenów i przykłady wywołań z potoku CI/CD: <a href="/pomoc/api">pomoc o API</a>.</p>
+<p class="drobne">Token pozwala potokowi CI/CD (GitHub Actions, GitLab CI, Jenkins) sprawdzić stan, uruchomić skan celu tego projektu w oknie ważnej autoryzacji i pobrać wynik z progiem ryzyka. Panel przechowuje tylko skrót tokenu: pełny token zobaczysz raz, zaraz po utworzeniu. Opis API i przykłady: <code>docs/api.md</code>.</p>
+{% if nowy_token %}<div class="uwaga-ramka" role="status"><p><strong>Token {{ nowy_token.nazwa }} utworzony.</strong> Skopiuj go teraz do sekretów potoku (np. <code>GAPTALLY_TOKEN</code>); po opuszczeniu strony nie da się go odczytać.</p>
+<p><label>Token <input readonly spellcheck="false" value="{{ nowy_token.token }}" size="60" aria-label="Nowy token API"></label></p></div>{% endif %}
+<div class="scroll"><table class="male"><thead><tr><th scope="col">Token</th><th scope="col">Zakres</th><th scope="col">Ważny do</th><th scope="col">Ostatnio użyty</th><th scope="col"><span class="vh">Akcje</span></th></tr></thead><tbody>
+{% for t in tokeny %}<tr class="{{ 'wyszarz' if t.uniewazniony or t.wygasa < teraz }}"><td><strong>{{ t.nazwa }}</strong><br><span class="drobne"><code>gtz_{{ t.ident }}_…</code> · utworzył {{ t.utworzyl }}, {{ lokalny(t.utworzono) }}</span></td>
+<td class="drobne">{{ ZAKRESY_API[t.zakres] }}</td>
+<td class="drobne">{% if t.uniewazniony %}unieważniony {{ lokalny(t.uniewazniony) }}{% elif t.wygasa < teraz %}wygasł {{ lokalny(t.wygasa) }}{% else %}{{ lokalny(t.wygasa) }}{% endif %}</td>
+<td class="drobne">{{ lokalny(t.ostatnio) if t.ostatnio else '—' }}</td>
+<td>{% if not t.uniewazniony %}<details class="potwierdz"><summary class="przycisk maly niebezp-obrys">Unieważnij…</summary><div class="potwierdz-pole"><p>Unieważnić token {{ t.nazwa }}? Potoki, które go używają, przestaną działać.</p>
+<form method="post" action="/projekty/{{ p.id }}/tokeny/{{ t.id }}/uniewaznij"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly niebezp">Tak, unieważnij</button></form></div></details>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="pusto">Brak tokenów.</td></tr>{% endfor %}</tbody></table></div>
+{% if not p.archiwum %}
+<details class="zwin"><summary>Nowy token</summary>
+<form method="post" action="/projekty/{{ p.id }}/tokeny" class="siatka-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nazwa <input name="nazwa" required maxlength="60" autocomplete="off" placeholder="np. potok CI sklepu"></label>
+  <label>Zakres <select name="zakres">{% for k, n in ZAKRESY_API.items() %}<option value="{{ k }}"{{ ' selected' if k == 'pasywny' }}>{{ n }}</option>{% endfor %}</select></label>
+  <label>Ważność (dni) <input name="dni" type="number" min="1" max="365" value="90" required></label>
+  <div class="cala"><button>Utwórz token</button></div>
+</form></details>
+{% endif %}
+</section>
+</div>
+{% if p.id != 1 and not p.archiwum %}
+<section class="karta">
+<h2>Archiwizacja</h2>
+<details class="potwierdz"><summary class="przycisk niebezp-obrys">Zarchiwizuj projekt…</summary>
+<div class="potwierdz-pole"><p>Projekt zniknie z przełącznika, jego harmonogramy zostaną wyłączone, a prefiksy przestaną blokować adresy. Dane (cele, autoryzacje, przebiegi, rejestr) zostają w bazie i w kopiach.</p>
+<form method="post" action="/projekty/{{ p.id }}/archiwizuj"><input type="hidden" name="csrf" value="{{ csrf }}"><label class="check"><input type="checkbox" name="potwierdzam" value="1" required> Potwierdzam archiwizację projektu {{ p.nazwa }}</label><button class="niebezp">Zarchiwizuj</button></form></div></details>
+</section>
+{% endif %}
+{% endblock %}

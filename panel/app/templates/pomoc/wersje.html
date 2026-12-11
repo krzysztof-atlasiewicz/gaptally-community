@@ -1,0 +1,23 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<h2>Aktualizacja ZAP w trzech krokach</h2>
+<ol>
+<li><strong>Pobierz</strong> nową wersję obrazu (1–2 GB; najpierw sprawdź wolne miejsce na stronie Stan).</li>
+<li><strong>Przebieg kontrolny</strong>: plan pasywny na nowej wersji, w oknie ważnej autoryzacji.</li>
+<li><strong>Przełącz</strong>: dostępne tylko po poprawnym przebiegu kontrolnym. Obecna wersja staje się „poprzednią”.</li>
+</ol>
+<p><strong>Powrót</strong> do poprzedniej wersji to jedno polecenie. Nie zaczynaj kolejnej aktualizacji przed potwierdzeniem bieżącej, bo etykieta „poprzedni” zostałaby nadpisana. Każdy krok jest w dzienniku wersji.</p>
+<h2>Aktualizacja samego panelu</h2>
+<p>Panel i wykonawcę aktualizuje administrator serwera jednym poleceniem: <code>sudo gaptally aktualizuj &lt;katalog-kompletu&gt;</code>. Polecenie nie rusza w trakcie skanu. Przed zmianą zatrzymuje panel i kopiuje bazę, a po zmianie sprawdza, czy panel odpowiada i łączy się z wykonawcą. Gdy kontrola nie przejdzie w 2 minuty, wraca samo do poprzedniej wersji i bazy sprzed aktualizacji.</p>
+<p><code>sudo gaptally powrot</code> cofa ostatnią udaną aktualizację, ale baza wraca wtedy do stanu sprzed niej: zmiany zapisane w panelu od tamtej chwili przepadają. <code>sudo gaptally stan</code> pokazuje wersję, usługi i historię aktualizacji. Wersję panelu widać w stopce każdej strony.</p>
+<h2>Kopie danych</h2>
+<p>Na stronie <a href="/kopie">Kopie</a> tworzysz kopię bazy (konta, autoryzacje, zakresy, przebiegi, rejestr, dziennik, zgłoszenia), planów, raportów, logów, plików zgód i załączników zgłoszeń. Kopia nie obejmuje obrazu ZAP, plików konfiguracyjnych na serwerze (<code>/etc/gaptally-zap</code>) ani pliku klucza sekretów.</p>
+<ul>
+<li><strong>Kopia automatyczna</strong> powstaje codziennie o godzinie ustawionej przez administratora serwera (domyślnie 02:30), poza trwającym skanem. Stare kopie automatyczne panel usuwa sam, zostawiając kilka najnowszych; kopii ręcznych nie usuwa.</li>
+<li><strong>Poza serwerem</strong>: gdy administrator skonfiguruje serwer SFTP albo koszyk S3, kopie automatyczne trafiają tam same. Kolumna „Poza serwerem” pokazuje, czy wysyłka się udała; przycisk <strong>Wyślij poza serwer</strong> wysyła wybraną kopię od razu.</li>
+<li><strong>Sprawdź sumę</strong> porównuje plik z zapisaną sumą SHA-256.</li>
+<li><strong>Odtwórz</strong> najpierw sprawdza sumę i zapisuje kopię bezpieczeństwa stanu bieżącego. Dziennik zdarzeń nie traci wpisów. Po odtworzeniu trzeba zalogować się ponownie.</li>
+<li><strong>Kopie na serwerze zdalnym</strong> (administrator): lista kopii na serwerze SFTP lub w S3. <strong>Pobierz na serwer panelu</strong> sprawdza sumę SHA-256 i dopisuje kopię do listy, skąd ją odtwarzasz.</li>
+</ul>
+<div class="uwaga-ramka">Kopia leżąca tylko na tym samym serwerze nie chroni przed awarią serwera. Bez wysyłki poza serwer pobierz plik i przenieś go w bezpieczne miejsce. Sekrety w bazie (TOTP, webhooki, token Jira) są zaszyfrowane kluczem, który administrator serwera przechowuje osobno: bez niego po odtworzeniu na innym serwerze trzeba je ustawić od nowa.</div>
+{% endblock %}

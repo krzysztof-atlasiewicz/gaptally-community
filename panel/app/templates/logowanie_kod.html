@@ -1,0 +1,14 @@
+{% extends "baza.html" %}{% block tytul %}Kod logowania{% endblock %}
+{% block tresc %}
+<section class="karta waska">
+<p class="logo-duze"><span class="mark" aria-hidden="true">G</span>ZAP Panel</p>
+<h1>Kod z aplikacji</h1>
+<p class="opis">Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej (np. Microsoft Authenticator, Google Authenticator, Aegis). Kod zmienia się co 30 sekund.</p>
+<form method="post" action="/logowanie/kod" class="pion">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Kod <input name="kod" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus></label>
+  <button>Potwierdź</button>
+</form>
+<p class="drobne">Brak dostępu do aplikacji? Administrator może zresetować drugi składnik na stronie Użytkownicy. <a href="/logowanie">Wróć do logowania</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "baza.html" %}{% block tytul %}Raport SLA {{ d.miesiac }}{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Raport SLA · {{ d.miesiac }}</h1>
+<p class="opis">Raport miesięczny dla kierownictwa z rejestru projektu {{ d.projekt.nazwa }}: otwarte i po terminie SLA według ryzyka, zgodność z SLA, stan według systemów, trend i przekroczenia. Stan na {{ d.stan_na }}. Fałszywe alarmy pominięte, „niezweryfikowane” liczone jako otwarte.</p></div>
+<div class="przyciski"><a class="przycisk zolty" href="/raport-sla.pdf?miesiac={{ d.miesiac }}">Pobierz PDF</a><a class="przycisk drugi" href="/raport-sla.csv?miesiac={{ d.miesiac }}">Przekroczenia CSV</a></div></div>
+{% if d.zakres is not none %}<p class="drobne">Raport obejmuje tylko Twoje systemy ({{ d.zakres|length }}).</p>{% endif %}
+
+<form method="get" action="/raport-sla" class="wiersz karta">
+<label>Miesiąc <input type="month" name="miesiac" value="{{ d.miesiac }}"></label>
+<button class="drugi">Pokaż miesiąc</button>
+</form>
+
+<div class="siatka">
+<section class="karta" aria-labelledby="sla-podsum">
+<h2 id="sla-podsum">Podsumowanie</h2>
+{% for z in d.wnioski %}<p>{{ z }}</p>{% endfor %}
+<div class="scroll"><table><thead><tr><th scope="col">Ryzyko</th><th scope="col">SLA (dni)</th><th scope="col">Otwarte</th><th scope="col">Po SLA</th><th scope="col">Zamknięte w miesiącu</th><th scope="col">Zgodność z SLA</th><th scope="col">Mediana dni</th></tr></thead><tbody>
+{% for k in RYZYKA %}{% set l = d.licz[k] %}<tr><th scope="row">{{ k }}</th><td>{{ l.sla_dni or '—' }}</td><td>{{ l.otwarte }}</td><td>{{ l.po_sla }}</td><td>{{ l.zamkniete }}</td><td>{{ '%d%%'|format(l.zgodnosc) if l.zgodnosc is not none else '—' }}</td><td>{{ l.mediana_dni if l.mediana_dni is not none else '—' }}</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+
+<section class="karta" aria-labelledby="sla-trend">
+<h2 id="sla-trend">Trend z sześciu miesięcy</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Miesiąc</th><th scope="col">Otwarte na koniec</th><th scope="col">Po SLA na koniec</th><th scope="col">Zamknięte</th><th scope="col">Zgodność z SLA</th></tr></thead><tbody>
+{% for m in d.trend %}<tr><th scope="row">{{ m.miesiac }}</th><td>{{ m.otwarte }}</td><td>{{ m.po_sla }}</td><td>{{ m.zamkniete }}</td><td>{{ '%d%%'|format(m.zgodnosc) if m.zgodnosc is not none else '—' }}</td></tr>{% endfor %}
+</tbody></table></div>
+</section>
+</div>
+
+<section class="karta" aria-labelledby="sla-sys">
+<h2 id="sla-sys">Stan według systemów</h2>
+{% if d.systemy %}<div class="scroll"><table><thead><tr><th scope="col">System</th>{% for k in RYZYKA %}<th scope="col">{{ k }}</th>{% endfor %}<th scope="col">Otwarte</th><th scope="col">Po SLA</th></tr></thead><tbody>
+{% for s in d.systemy[:50] %}<tr><th scope="row">{{ s.system }}{% if s.typ %} <span class="drobne">{{ s.typ }}</span>{% endif %}</th>{% for k in RYZYKA %}<td>{{ s[k] }}</td>{% endfor %}<td>{{ s.otwarte }}</td><td>{{ s.po_sla }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p>Brak otwartych pozycji.</p>{% endif %}
+</section>
+
+<section class="karta" aria-labelledby="sla-po">
+<h2 id="sla-po">Przekroczenia SLA ({{ d.przekroczenia|length }})</h2>
+{% if d.przekroczenia %}<div class="scroll"><table><thead><tr><th scope="col">Nr</th><th scope="col">Ryzyko</th><th scope="col">Pozycja</th><th scope="col">Termin SLA</th><th scope="col">Dni po</th><th scope="col">Status</th><th scope="col">Odpowiedzialny</th></tr></thead><tbody>
+{% for q in d.przekroczenia[:100] %}<tr><td><a href="/rejestr/{{ q.id }}">{{ q.id }}</a></td><td><span class="ryz {{ q.ryzyko }}">{{ q.ryzyko }}</span></td><td>{{ q.nazwa }}<br><span class="drobne">{{ q.cel or '' }}</span></td><td>{{ q.termin_sla }}</td><td>{{ q.dni_po }}</td><td>{{ q.status }}</td><td>{{ q.odpowiedzialny or '—' }}</td></tr>{% endfor %}
+</tbody></table></div>{% if d.przekroczenia|length > 100 %}<p class="drobne">Pokazano 100 z {{ d.przekroczenia|length }}; pełna lista w pliku CSV.</p>{% endif %}{% else %}<p>Brak pozycji po terminie SLA.</p>{% endif %}
+</section>
+
+<section class="karta" id="sla" aria-labelledby="sla-ust">
+<h2 id="sla-ust">SLA projektu</h2>
+<p>Dni od wykrycia do zamknięcia: {% for k, v in d.sla.items() %}{{ k|lower }} {{ '%d'|format(v) ~ ' dni' if v else 'bez SLA' }}{{ ', ' if not loop.last }}{% endfor %}.{% if d.ust.zmienil %} <span class="drobne">Zmienił {{ d.ust.zmienil }}, {{ d.ust.zmieniono[:10] }}.</span>{% endif %}</p>
+{% if u.rola == 'administrator' %}<form method="post" action="/raport-sla/ustawienia" class="wiersz"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Wysokie <input name="wysokie" inputmode="numeric" size="5" value="{{ d.sla['Wysokie'] or '' }}"></label>
+<label>Średnie <input name="srednie" inputmode="numeric" size="5" value="{{ d.sla['Średnie'] or '' }}"></label>
+<label>Niskie <input name="niskie" inputmode="numeric" size="5" value="{{ d.sla['Niskie'] or '' }}"></label>
+<label>Informacyjne <input name="informacyjne" inputmode="numeric" size="5" value="{{ d.sla['Informacyjne'] or '' }}"></label>
+<button class="drugi">Zapisz SLA</button></form><p class="drobne">Puste pole oznacza brak SLA dla tego poziomu. Zmiana trafia do dziennika i działa wstecz na cały raport.</p>{% endif %}
+</section>
+{% endblock %}

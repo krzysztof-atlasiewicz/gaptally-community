@@ -1,0 +1,19 @@
+{% extends "baza.html" %}{% block tytul %}Pomoc: {{ tytul }}{% endblock %}
+{% block tresc %}
+<p class="drobne"><a href="/pomoc">Pomoc</a> › {{ tytul }}</p>
+<div class="pomoc-uklad">
+<nav class="pomoc-spis" aria-label="Tematy pomocy">
+  <form method="get" action="/pomoc" role="search" class="pion"><label><span class="vh">Szukaj w pomocy</span><input type="search" name="q" placeholder="Szukaj w pomocy" maxlength="100"></label></form>
+  <ol>{% for k, t, _ in tematy %}<li><a href="/pomoc/{{ k }}"{% if k == temat %} aria-current="page"{% endif %}>{{ t }}</a></li>{% endfor %}</ol>
+</nav>
+<article class="pomoc-tresc karta">
+<h1>{{ tytul }}</h1>
+{% block pomoc_tresc %}{% endblock %}
+<div class="pomoc-nawig">
+  <span>{% if poprzedni %}← <a href="/pomoc/{{ poprzedni[0] }}">{{ poprzedni[1] }}</a>{% endif %}</span>
+  <span>{% if nastepny_t %}<a href="/pomoc/{{ nastepny_t[0] }}">{{ nastepny_t[1] }}</a> →{% endif %}</span>
+</div>
+<p class="drobne">Nie ma tu odpowiedzi? <a href="/zgloszenie?strona=/pomoc/{{ temat }}">Zadaj pytanie przez zgłoszenie</a> – trafi do administratora panelu.</p>
+</article>
+</div>
+{% endblock %}

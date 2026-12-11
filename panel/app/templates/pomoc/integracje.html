@@ -1,0 +1,10 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<h2>E-mail</h2>
+<p>Serwer poczty ustawia administrator serwera w pliku <code>/etc/gaptally-zap/panel.env</code> (zmienne <code>GTZ_SMTP_HOST</code>, <code>GTZ_SMTP_PORT</code>, <code>GTZ_SMTP_TLS</code>, <code>GTZ_SMTP_LOGIN</code>, <code>GTZ_SMTP_HASLO</code>, <code>GTZ_SMTP_OD</code>). Potem każda osoba włącza powiadomienia na stronie <a href="/konto/2fa">Konto</a> i może wysłać wiadomość testową. Panel wysyła: koniec przebiegu, przypomnienia o wygasających autoryzacjach, pominięte starty z harmonogramu, alarmy monitoringu (administratorom) i nowe zgłoszenia (administratorom).</p>
+<h2>Webhooki</h2>
+<p>Na stronie projektu administrator dodaje webhook do Microsoft Teams (Workflows), Slacka, czatu Telegram albo własnego systemu (JSON z podpisem HMAC-SHA256 w nagłówku <code>X-GapTally-Podpis</code>). Zdarzenia do wyboru: koniec przebiegu, pominięty start z harmonogramu, wygasająca autoryzacja, alarmy monitoringu. Treść nie zawiera szczegółów podatności. Dozwolone są tylko hosty z listy w konfiguracji; adres po zapisie jest ukryty.</p>
+<p><strong>Telegram</strong>: utwórz bota u @BotFather, dodaj go do grupy albo kanału i odczytaj identyfikator czatu (np. z <code>getUpdates</code>). Jako adres webhooka podaj <code>https://api.telegram.org/bot&lt;token&gt;/sendMessage</code>, a w polu sekretu identyfikator czatu (liczba, w grupach zwykle ujemna) albo <code>@nazwa_kanalu</code>. Token jest częścią adresu, dlatego adres jest przechowywany zaszyfrowany i po zapisie ukryty.</p>
+<h2>Jira</h2>
+<p>Po skonfigurowaniu Jira w projekcie operator tworzy zgłoszenie z potwierdzonej pozycji rejestru (pojedynczo albo do 50 naraz). Klucz zgłoszenia zapisuje się przy pozycji. Zgłoszenie zawiera adres, parametr, skrócony dowód i rozwiązanie – te dane trafiają do Jira. Status z Jira nie wraca do rejestru.</p>
+{% endblock %}

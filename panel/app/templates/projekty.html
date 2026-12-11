@@ -1,0 +1,25 @@
+{% extends "baza.html" %}{% block tytul %}Projekty{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Projekty klientów</h1>
+<p class="opis">Każdy cel, autoryzacja, przebieg, raport i pozycja rejestru należy do jednego projektu. Operator i osoba z podglądem widzą tylko projekty, których są członkami; rola w projekcie nie może być wyższa niż rola konta. Prefiksy adresów wiążą serwisy z projektem: adresu spod prefiksu jednego projektu nie da się użyć w innym. Lista dozwolonych celów wykonawcy obowiązuje niezależnie.</p></div></div>
+<details class="karta" {{ 'open' if lista|length < 2 }}>
+<summary><h2>Nowy projekt</h2></summary>
+<form method="post" action="/projekty" class="siatka-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Nazwa projektu <input name="nazwa" required minlength="2" maxlength="60" autocomplete="off"></label>
+  <label>Klient <span class="podp">opcjonalnie</span><input name="klient" maxlength="200" autocomplete="off"></label>
+  <label class="cala">Prefiksy adresów <span class="podp" id="p-pref">jeden w linii, pełny adres zakończony ukośnikiem, np. https://sklep.example.pl/; puste = bez ograniczenia (poza prefiksami innych projektów)</span><textarea name="prefiksy" rows="3" aria-describedby="p-pref"></textarea></label>
+  <label class="cala">Opis <span class="podp">opcjonalnie: umowa, zakres zlecenia, kontakt</span><textarea name="opis" rows="2" maxlength="2000"></textarea></label>
+  <div class="cala"><button>Utwórz projekt</button></div>
+</form>
+</details>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Projekt</th><th role="columnheader" scope="col">Prefiksy adresów</th><th role="columnheader" scope="col" class="liczba">Członkowie</th><th role="columnheader" scope="col" class="liczba">Cele</th><th role="columnheader" scope="col" class="liczba">Przebiegi</th><th role="columnheader" scope="col" class="liczba">Otwarte w rejestrze</th></tr></thead><tbody role="rowgroup">
+{% for p in lista %}<tr role="row" class="{{ 'wyszarz' if p.archiwum }}">
+<td role="cell" data-l="Projekt"><a href="/projekty/{{ p.id }}"><strong>{{ p.nazwa }}</strong></a>{% if p.id == u.projekt %} <span class="znak ok">bieżący</span>{% endif %}{% if p.archiwum %} <span class="ocena">archiwum</span>{% endif %}{% if p.klient %}<br><span class="drobne">{{ p.klient }}</span>{% endif %}</td>
+<td role="cell" data-l="Prefiksy">{% for x in prefiksy(p) %}<code>{{ x }}</code>{{ '<br>'|safe if not loop.last }}{% else %}<span class="drobne">bez ograniczenia</span>{% endfor %}</td>
+<td role="cell" data-l="Członkowie" class="liczba">{{ p.czlonkow }}</td>
+<td role="cell" data-l="Cele" class="liczba">{{ p.celow }}</td>
+<td role="cell" data-l="Przebiegi" class="liczba">{{ p.przebiegow }}</td>
+<td role="cell" data-l="Otwarte" class="liczba">{{ p.otwartych }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% endblock %}

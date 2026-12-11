@@ -1,0 +1,900 @@
+#!/usr/bin/env bash
+# GapTally ZAP Panel – instalacja, aktualizacja i powrót do poprzedniej wersji (tylko Podman, bez Dockera).
+#
+#   sudo ./deploy/gaptally instaluj [konto]      pierwsza instalacja albo ponowna instalacja z tego kompletu
+#   sudo gaptally aktualizuj <katalog-kompletu>  nowa wersja: kopia bazy, nowy obraz, kontrola, powrót przy błędzie
+#   sudo gaptally powrot                         ręczny powrót do wersji sprzed ostatniej aktualizacji
+#   sudo gaptally stan                           wersja, usługi, ostatnie aktualizacje
+#   sudo gaptally przeladuj                      panel z nowymi ustawieniami z /etc/gaptally-zap/panel.env
+#   sudo gaptally utworz-admina <login> "Imię Nazwisko"
+#   sudo gaptally klucz-stan | rotuj-klucz [--usun-stare]   klucz sekretów w bazie (0.13)
+#   sudo gaptally kopia | kopie-klucz-sftp | kopie-zdalne | kopie-pobierz <plik>   kopie i wysyłka poza serwer (0.13)
+#   sudo gaptally cele | cel-dodaj <adres> | cel-usun <adres>   dozwolone cele wykonawcy (0.16)
+#   sudo gaptally spis-sieci | spis-siec-dodaj <CIDR> | spis-siec-usun <CIDR>   sieci prywatne dla spisu (1.0.0-rc7)
+#   sudo gaptally zakoncz-audyt <katalog-wyjściowy> --potwierdzam   eksport i usunięcie danych audytu (0.16)
+#   sudo gaptally eksport-danych [projekt] [katalog]   pełny eksport danych projektu do ZIP (1.0.0-rc14)
+#   sudo gaptally kopie-wczytaj <plik> | odtworz <nazwa>   kopia z nośnika i odtworzenie bez przeglądarki (1.0.0-rc14)
+#   sudo ./deploy/gaptally gotowosc              wymagania maszyny przed instalacją; po niej także osiągalność celów
+#
+# Profil instalacji (0.16): GTZ_PROFIL=wezel instaluje maszynę audytu u klienta: bez usług laboratoryjnych,
+# skaner w sieci gtz-skan z wyjściem do sieci klienta, pusta lista dozwolonych celów. Komplet z katalogiem
+# obrazy/ (paczka offline z tools/paczka-offline.sh) instaluje się bez dostępu do Internetu i rejestrów.
+# 1.1: GTZ_PROFIL=rejestr instaluje sam rejestr napraw: bez skanera ZAP, modułów i laboratorium (raporty ZAP
+# i listy z innych narzędzi importuje się w panelu); wystarczą 2 GB pamięci i kilka GB dysku.
+#
+# Wszystko działa w Podmanie bez roota na jednym koncie systemowym (domyślnie gtzwyk): panel, skaner ZAP
+# i usługi laboratoryjne jako kontenery opisane plikami quadlet (systemd użytkownika), wykonawca jako usługa
+# systemowa z tym samym UID. Panel nasłuchuje tylko na 127.0.0.1. Skrypt nie dotyka innych kontenerów i katalogów.
+set -euo pipefail
+umask 022
+
+BAZA=/opt/gaptally-zap
+ETC=/etc/gaptally-zap
+DANE=$BAZA/dane
+PORT="${GTZ_PORT:-8095}"
+IDP_PORT="${GTZ_LAB_IDP_PORT:-8096}"
+OBRAZ_ZAP="${GTZ_OBRAZ_ZAP:-ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c}"
+CZEKAJ_S="${GTZ_CZEKAJ_S:-120}"
+PROFIL="${GTZ_PROFIL:-$(cat /etc/gaptally-zap/profil 2>/dev/null || echo pelny)}"
+case "$PROFIL" in pelny|wezel|rejestr) ;; *) echo "BŁĄD: GTZ_PROFIL musi być pelny, wezel albo rejestr" >&2; exit 1 ;; esac
+
+blad() { echo "BŁĄD: $*" >&2; exit 1; }
+info() { echo "== $*"; }
+[ "$(id -u)" = 0 ] || blad "uruchom przez sudo"
+
+konto() {
+  if [ -n "${KONTO:-}" ]; then return; fi
+  KONTO="$(cat $ETC/konto 2>/dev/null || echo gtzwyk)"
+}
+
+przygotuj_konto() {
+  id "$KONTO" >/dev/null 2>&1 || useradd --system --create-home --home-dir "/var/lib/$KONTO" --shell /sbin/nologin "$KONTO"
+  if grep -qw docker <<<"$(id -nG "$KONTO")"; then blad "konto $KONTO nie może należeć do grupy docker"; fi
+  if ! grep -q "^$KONTO:" /etc/subuid; then
+    local od
+    od=$(awk -F: 'BEGIN{m=200000} {e=$2+$3; if (e>m) m=e} END{print m}' /etc/subuid /etc/subgid)
+    usermod --add-subuids "$od-$((od + 65535))" --add-subgids "$od-$((od + 65535))" "$KONTO"
+  fi
+  loginctl enable-linger "$KONTO"
+  zmienne_konta
+  for _ in $(seq 30); do [ -S "/run/user/$UIDK/bus" ] && break; sleep 1; done
+  [ -S "/run/user/$UIDK/bus" ] || blad "menedżer systemd użytkownika $KONTO nie wystartował"
+}
+
+zmienne_konta() {
+  UIDK=$(id -u "$KONTO"); GIDK=$(id -g "$KONTO"); DOMK=$(getent passwd "$KONTO" | cut -d: -f6)
+  QDIR="$DOMK/.config/containers/systemd"
+}
+
+# polecenia w imieniu konta (Podman bez roota, systemd użytkownika)
+jako() { (cd / && runuser -u "$KONTO" -- env XDG_RUNTIME_DIR="/run/user/$UIDK" \
+          DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UIDK/bus" HOME="$DOMK" "$@"); }
+P() { jako podman "$@"; }
+SU() { jako systemctl --user "$@"; }
+
+wersja_kompletu() {
+  sed -n 's/^WERSJA = "\(.*\)"/\1/p' "$1/panel/app/main.py" | head -1
+}
+
+# ------------------------------------------------------------------ obraz panelu
+zbuduj_obraz() {  # $1 = katalog kompletu, $2 = wersja
+  local zrodlo="$BAZA/zrodlo/$2"
+  info "budowa obrazu gaptally-panel:$2"
+  rm -rf "$zrodlo"
+  install -d -m 0750 -o "$KONTO" -g "$GIDK" "$BAZA/zrodlo" "$zrodlo"
+  tar -C "$1" --exclude=.git --exclude='*.zip' --exclude=__pycache__ -cf - panel lab wykonawca $( [ -d "$1/moduly" ] && echo moduly ) | tar -C "$zrodlo" -xf -
+  chown -R "$KONTO:$GIDK" "$zrodlo"
+  P build -q --format docker -t "localhost/gaptally-panel:$2" -f "$zrodlo/panel/Dockerfile" "$zrodlo" >/dev/null
+  local m   # 1.0.0-rc5: moduł spisu powierzchni (Rozpoznanie); 1.0.0-rc6: moduł badania dostępności (WCAG)
+  [ "$PROFIL" = rejestr ] && return 0   # 1.1: tryb Rejestr bez modułów skanujących
+  for m in harvester wcag; do
+    [ -f "$zrodlo/moduly/$m/Dockerfile" ] || continue
+    info "budowa obrazu gaptally-$m:$2"
+    P build -q --format docker -t "localhost/gaptally-$m:$2" -f "$zrodlo/moduly/$m/Dockerfile" "$zrodlo/moduly/$m" >/dev/null
+  done
+  oznacz_moduly "$2"
+}
+
+oznacz_moduly() {  # $1 = wersja: obraz modułu bieżącej wersji dostaje etykietę :biezacy (z niej korzysta wykonawca)
+  local m
+  for m in harvester wcag; do
+    if P image exists "localhost/gaptally-$m:$1"; then P tag "localhost/gaptally-$m:$1" "localhost/gaptally-$m:biezacy"; fi
+  done
+}
+
+# 0.16: paczka offline – gotowe obrazy panelu i skanera z sumami SHA-256 w katalogu obrazy/ kompletu
+obrazy_offline() { [ -f "$1/obrazy/SHA256SUMS" ]; }
+
+wczytaj_obrazy() {  # $1 = katalog kompletu, $2 = wersja
+  info "obrazy z paczki offline (bez pobierania z Internetu)"
+  (cd "$1/obrazy" && sha256sum -c --quiet SHA256SUMS) || blad "sumy SHA-256 obrazów w $1/obrazy niezgodne"
+  install -d -m 0750 -o "$KONTO" -g "$GIDK" "$BAZA/zrodlo"
+  local f
+  for f in panel.tar zap.tar harvester.tar wcag.tar; do
+    [ -f "$1/obrazy/$f" ] || continue
+    # Podman konta czyta tylko własne pliki: kopia do katalogu konta na czas wczytania
+    install -m 0640 -o "$KONTO" -g "$GIDK" "$1/obrazy/$f" "$BAZA/zrodlo/$f"
+    P load -q -i "$BAZA/zrodlo/$f" >/dev/null
+    rm -f "$BAZA/zrodlo/$f"
+  done
+  P image exists "localhost/gaptally-panel:$2" || blad "paczka offline nie zawiera obrazu gaptally-panel:$2"
+  oznacz_moduly "$2"
+}
+
+obraz_panelu() {  # $1 = katalog kompletu, $2 = wersja
+  if obrazy_offline "$1"; then wczytaj_obrazy "$1" "$2"; else zbuduj_obraz "$1" "$2"; fi
+}
+
+# ------------------------------------------------------------------ pliki quadlet
+quadlet() {  # $1 = nazwa pliku, treść ze standardowego wejścia
+  install -d -m 0755 -o "$KONTO" -g "$GIDK" "$DOMK/.config" "$DOMK/.config/containers" "$QDIR"
+  cat > "$QDIR/$1"
+  chown "$KONTO:$GIDK" "$QDIR/$1"
+  chmod 0644 "$QDIR/$1"
+}
+
+siec() {  # $1 = nazwa, $2 = true dla sieci bez wyjścia do Internetu
+  quadlet "$1.network" <<EOF
+[Network]
+NetworkName=$1
+Internal=$2
+EOF
+}
+
+kontener_lab() {  # $1 = nazwa, $2 = sieć, $3 = pamięć, $4 = polecenie, dalej: dodatkowe wiersze [Container]
+  local nazwa=$1 siec=$2 pamiec=$3 polecenie=$4
+  shift 4
+  quadlet "$nazwa.container" <<EOF
+[Unit]
+Description=GapTally ZAP – laboratorium: $nazwa
+
+[Container]
+ContainerName=$nazwa
+Image=localhost/gaptally-panel:lab
+Exec=$polecenie
+Network=$siec.network
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+HealthCmd=none
+PodmanArgs=--memory=$pamiec
+$(printf '%s\n' "$@")
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+EOF
+}
+
+# SELinux: kontener panelu musi połączyć się z gniazdem wykonawcy (usługa systemowa). Z modułem gaptally_panel
+# panel zostaje ograniczony etykietą container_t; bez modułu kontener panelu działa bez etykiety SELinux
+# (jak kontenery Dockera na tym samym serwerze), pozostałe kontenery zostają ograniczone.
+selinux_modul() {
+  command -v selinuxenabled >/dev/null && selinuxenabled || return 0
+  [ "${GTZ_SELINUX_MODUL:-0}" = 1 ] || return 0
+  grep -qx gaptally_panel <<<"$(semodule -l)" && return 0
+  local tmp
+  tmp="$(mktemp -d)"
+  checkmodule -M -m -o "$tmp/gaptally_panel.mod" "$1/deploy/selinux/gaptally_panel.te" >/dev/null
+  semodule_package -o "$tmp/gaptally_panel.pp" -m "$tmp/gaptally_panel.mod"
+  semodule -i "$tmp/gaptally_panel.pp"
+  rm -rf "$tmp"
+  info "zainstalowano moduł SELinux gaptally_panel"
+}
+
+etykieta_panelu() {
+  command -v selinuxenabled >/dev/null && selinuxenabled || return 0
+  grep -qx gaptally_panel <<<"$(semodule -l 2>/dev/null)" || echo "SecurityLabelDisable=true"
+}
+
+kontener_panelu() {  # $1 = wersja obrazu
+  local sieci="Network=gtz-panel.network"
+  local env=()
+  [ -f $ETC/panel.env ] && env+=("EnvironmentFile=$ETC/panel.env")
+  if [ -f "$QDIR/gtz-lab-poczta.container" ]; then sieci+=$'\n'"Network=gtz-lab-poczta.network"; fi
+  if [ -f "$QDIR/gtz-lab-hak.container" ]; then sieci+=$'\n'"Network=gtz-lab-hak.network"; env+=("Environment=GTZ_HOSTY_HTTP=gtz-lab-hak"); fi
+  if [ -f "$QDIR/gtz-lab-kopie.container" ] && ! grep -qs '^GTZ_KOPIE_ZDALNE=' $ETC/panel.env; then
+    sieci+=$'\n'"Network=gtz-lab-kopie.network"; env+=("EnvironmentFile=$ETC/lab-kopie-panel.env")
+    env+=("Environment=GTZ_HOSTY_HTTP=gtz-lab-kopie,gtz-lab-hak")
+  fi
+  if [ -f "$QDIR/gtz-lab-idp.container" ] && ! grep -qs '^GTZ_OIDC_ISSUER=' $ETC/panel.env; then
+    sieci+=$'\n'"Network=gtz-lab-idp.network"; env+=("EnvironmentFile=$ETC/lab-idp-panel.env")
+  fi
+  # 0.13: tryb HTTPS za proxy z TLS. GTZ_PANEL_URL z panel.env wygrywa z adresem domyślnym (Podman daje
+  # pierwszeństwo Environment= przed EnvironmentFile=, więc domyślny adres trafia tylko tam, gdzie go brak).
+  local uv="uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-server-header" adres=""
+  grep -qs '^GTZ_PANEL_URL=' $ETC/panel.env || adres=" GTZ_PANEL_URL=http://127.0.0.1:$PORT"
+  if grep -qs '^GTZ_HTTPS=1' $ETC/panel.env || grep -qs '^GTZ_PANEL_URL=https://' $ETC/panel.env; then
+    # nagłówki X-Forwarded-* (adres klienta, schemat) od serwera proxy; port panelu słucha tylko na 127.0.0.1,
+    # więc łączą się z nim wyłącznie procesy tego serwera; GTZ_ZAUFANE_PROXY zawęża listę (adresy lub sieci CIDR)
+    local zaufane
+    zaufane=$(sed -n 's/^GTZ_ZAUFANE_PROXY=//p' $ETC/panel.env | tail -1 | tr -d "\"' ")
+    uv+=" --proxy-headers --forwarded-allow-ips=${zaufane:-*}"
+  fi
+  quadlet gtz-panel.container <<EOF
+[Unit]
+Description=GapTally ZAP Panel
+After=gaptally-wykonawca.service
+
+[Container]
+ContainerName=gtz-panel
+Image=localhost/gaptally-panel:$1
+Exec=$uv
+UserNS=keep-id:uid=1000,gid=1000
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=all
+NoNewPrivileges=true
+PidsLimit=200
+PodmanArgs=--memory=512m
+PublishPort=127.0.0.1:$PORT:8000
+Environment=GTZ_HOST=0.0.0.0$adres$( [ "$PROFIL" = rejestr ] && echo " GTZ_TRYB=rejestr" )
+$(printf '%s\n' "${env[@]}")
+Volume=$DANE:/dane:z
+Volume=$BAZA/run:/run/gtz:z
+$(etykieta_panelu)
+$sieci
+HealthCmd=python -m app.zdrowie
+HealthInterval=30s
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
+EOF
+}
+
+obraz_panelu_w_quadlecie() {
+  sed -n 's#^Image=localhost/gaptally-panel:##p' "$QDIR/gtz-panel.container" 2>/dev/null | head -1
+}
+
+# ------------------------------------------------------------------ wykonawca
+zainstaluj_wykonawce() {  # $1 = katalog kompletu
+  install -d -m 0750 -o "$KONTO" -g "$GIDK" $BAZA $DANE $BAZA/run $BAZA/wykonawca
+  install -d -m 0750 -o "$KONTO" -g "$GIDK" $DANE/{konfig,raporty,przebiegi,kopie}
+  install -m 0750 -o "$KONTO" -g "$GIDK" "$1/wykonawca/wykonawca.py" $BAZA/wykonawca/
+  install -d -m 0755 $ETC
+  [ -f $ETC/wykonawca.json ] || install -m 0644 "$1/wykonawca/wykonawca.json.przyklad" $ETC/wykonawca.json
+  GTZ_PROFIL="$PROFIL" python3 - <<'PY'
+import json, os
+p = "/etc/gaptally-zap/wykonawca.json"
+k = json.load(open(p, encoding="utf-8"))
+k["silnik"] = "podman"
+k.setdefault("spis_sieci", [])
+k["max_minut"].setdefault("spis", 30)
+k["max_minut"].setdefault("wcag", 60)
+if os.environ.get("GTZ_PROFIL") != "wezel" and "siec_skanera" not in k["spis_sieci"]:
+    k["spis_sieci"].append("siec_skanera")   # laboratorium: cele w sieci kontenerów skanera
+if os.environ.get("GTZ_PROFIL") == "wezel":
+    # maszyna u klienta: skaner w sieci z wyjściem, bez celu laboratoryjnego (cele dodaje administrator)
+    k["siec"] = "gtz-skan"
+    k["dozwolone_cele"] = [c for c in k.get("dozwolone_cele", []) if "gtz-lab-" not in c]
+if os.environ.get("GTZ_PROFIL") == "rejestr":
+    k["tryb"] = "rejestr"   # 1.1: wykonawca odmawia startu skanu, spisu i badania dostępności
+else:
+    k.pop("tryb", None)
+json.dump(k, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+  local jedn=/etc/systemd/system/gaptally-wykonawca.service
+  # Podman bez roota: menedżer użytkownika (linger) zamiast docker.service; newuidmap wymaga zezwolenia na
+  # podniesienie uprawnień (NoNewPrivileges=no), konto i tak nie ma uprawnień roota ani dostępu do Dockera.
+  # ProtectHome=tmpfs ukrywa katalogi domowe; wraca tylko katalog uruchomieniowy konta (gniazdo Podmana).
+  sed -e "s/^User=.*/User=$KONTO/" -e "s/^Group=.*/Group=$GIDK/" \
+      -e "s/^After=docker.service/After=user@$UIDK.service network-online.target/" \
+      -e "s/^Requires=docker.service/Wants=user@$UIDK.service/" -e "s/^NoNewPrivileges=yes/NoNewPrivileges=no/" \
+      -e "s#^ReadWritePaths=.*#& $DOMK#" \
+      -e "s#^ExecStart=#Environment=XDG_RUNTIME_DIR=/run/user/$UIDK DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UIDK/bus\nExecStart=#" \
+      -e "s#^ProtectHome=yes#ProtectHome=tmpfs\nBindPaths=/run/user/$UIDK#" \
+      "$1/wykonawca/gaptally-wykonawca.service" > $jedn
+  case "$DOMK" in /home/*|/root*) sed -i "s#^BindPaths=.*#& $DOMK#" $jedn ;; esac
+  systemctl daemon-reload
+  systemctl enable gaptally-wykonawca >/dev/null 2>&1
+  systemctl restart gaptally-wykonawca
+}
+
+# zapytanie do wykonawcy przez jego gniazdo (polecenia stan, zdrowie)
+wykonawca() {
+  python3 - "$1" <<'PY'
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect("/opt/gaptally-zap/run/wykonawca.sock")
+s.sendall((json.dumps({"polecenie": sys.argv[1], "parametry": {}}) + "\n").encode())
+dane = b""
+while not dane.endswith(b"\n"):
+    k = s.recv(65536)
+    if not k:
+        break
+    dane += k
+print(dane.decode().strip())
+PY
+}
+
+pole_wykonawcy() {  # $1 = polecenie, $2 = wyrażenie na odpowiedzi w (dict)
+  wykonawca "$1" 2>/dev/null | python3 -c "import json,sys; w=json.load(sys.stdin); w=w.get('wynik', w); print($2)" 2>/dev/null
+}
+
+# ------------------------------------------------------------------ kontrola po starcie
+czekaj_na_panel() {  # $1 = oczekiwana wersja; sukces = panel odpowiada i łączy się z wykonawcą, obraz i wykonawca w tej wersji
+  local koniec=$(( $(date +%s) + CZEKAJ_S ))
+  while [ "$(date +%s)" -lt "$koniec" ]; do
+    if [ "$(curl -fsS -m 8 "http://127.0.0.1:$PORT/zdrowie?wykonawca=1" 2>/dev/null)" = ok ] \
+       && [ "$(P inspect -f '{{.State.Running}} {{.ImageName}}' gtz-panel 2>/dev/null)" = "true localhost/gaptally-panel:$1" ] \
+       && [ "$(pole_wykonawcy zdrowie "w.get('wersja_wykonawcy')")" = "$1" ]; then
+      return 0
+    fi
+    sleep 3
+  done
+  return 1
+}
+
+# ------------------------------------------------------------------ instalacja
+instaluj() {
+  local komplet wersja
+  komplet="$(cd "$(dirname "$0")/.." && pwd)"
+  KONTO="${1:-${KONTO:-gtzwyk}}"
+  [ -f "$komplet/panel/app/main.py" ] || blad "uruchom instalację z katalogu kompletu: sudo ./deploy/gaptally instaluj"
+  wersja="$(wersja_kompletu "$komplet")"
+  [ -n "$wersja" ] || blad "nie rozpoznano wersji kompletu w $komplet"
+  [ -x /usr/libexec/podman/quadlet ] || blad "brak Podmana z obsługą quadlet (wymagany Podman 4.4 lub nowszy)"
+  command -v curl >/dev/null || blad "brak programu curl"
+  # 0.16 (test na czystym Debianie 13): wykonawca działa na Pythonie systemu i czyta plany YAML
+  python3 -c 'import yaml' 2>/dev/null || blad "brak modułu YAML dla python3 (Debian/Ubuntu: apt install python3-yaml; RHEL: dnf install python3-pyyaml)"
+  info "GapTally ZAP Panel $wersja – instalacja (Podman bez roota, konto $KONTO, profil $PROFIL)"
+  przygotuj_konto
+  install -d -m 0755 $ETC
+  echo "$KONTO" > $ETC/konto
+  echo "$PROFIL" > $ETC/profil
+  if [ "$PROFIL" != pelny ]; then GTZ_LAB_POCZTA=0; GTZ_LAB_HAK=0; GTZ_LAB_IDP=0; GTZ_LAB_KOPIE=0; fi
+
+  # przejście z instalacji z Dockerem: kontenery panelu i laboratorium o tych samych nazwach znikają z Dockera
+  if command -v docker >/dev/null 2>&1; then
+    for k in gtz-panel gtz-lab-cel gtz-lab-poczta gtz-lab-hak gtz-lab-idp; do docker rm -f "$k" >/dev/null 2>&1 || true; done
+  fi
+  # kontenery uruchomione wcześniej bez quadletów (np. gtz-lab-cel z 0.10–0.11) ustępują jednostkom systemd
+  for k in gtz-panel gtz-lab-cel gtz-lab-poczta gtz-lab-hak gtz-lab-idp; do
+    if P container exists "$k" 2>/dev/null && [ -z "$(P inspect -f '{{index .Config.Labels "PODMAN_SYSTEMD_UNIT"}}' "$k" 2>/dev/null)" ]; then
+      P rm -f "$k" >/dev/null
+    fi
+  done
+
+  zainstaluj_wykonawce "$komplet"
+  selinux_modul "$komplet"
+
+  if [ "$PROFIL" = rejestr ]; then
+    obraz_panelu "$komplet" "$wersja"   # 1.1: bez obrazu skanera ZAP
+  elif obrazy_offline "$komplet"; then
+    wczytaj_obrazy "$komplet" "$wersja"
+    P image inspect gaptally-zap:biezacy >/dev/null 2>&1 || P tag localhost/gaptally-zap:offline gaptally-zap:biezacy
+  else
+    P image inspect "$OBRAZ_ZAP" >/dev/null 2>&1 || P pull -q "$OBRAZ_ZAP" >/dev/null
+    P image inspect gaptally-zap:biezacy >/dev/null 2>&1 || P tag "$OBRAZ_ZAP" gaptally-zap:biezacy
+    zbuduj_obraz "$komplet" "$wersja"
+  fi
+  if [ "$PROFIL" = pelny ]; then P tag "localhost/gaptally-panel:$wersja" localhost/gaptally-panel:lab; fi
+
+  # ustawienia panelu (SMTP, polityka TOTP, SSO): czyta je Podman konta panelu, więc grupa konta, bez innych
+  if [ -f $ETC/panel.env ]; then chown "root:$GIDK" $ETC/panel.env; chmod 0640 $ETC/panel.env; fi
+
+  # sieci: gtz-lab bez wyjścia do Internetu (skaner i cel laboratoryjny), gtz-panel z wyjściem (poczta, Jira, SSO)
+  siec gtz-lab true
+  siec gtz-panel false
+  if [ "$PROFIL" = wezel ]; then
+    # skaner sięga do systemów klienta: sieć z wyjściem; laboratorium nie jest instalowane
+    P network exists gtz-skan || P network create gtz-skan >/dev/null  # trwała sieć Podmana (bez jednostki quadlet)
+    rm -f "$QDIR/gtz-lab-cel.container"
+  elif [ "$PROFIL" = rejestr ]; then
+    rm -f "$QDIR/gtz-lab-cel.container"   # 1.1: bez skanera nie ma celu laboratoryjnego ani sieci z wyjściem
+  else
+    kontener_lab gtz-lab-cel gtz-lab 128m "python -u lab/cel.py"
+  fi
+  # laboratoryjny odbiornik poczty (nic nie wysyła dalej): GTZ_LAB_POCZTA=0 wyłącza
+  if [ "${GTZ_LAB_POCZTA:-1}" = 1 ]; then
+    siec gtz-lab-poczta true
+    kontener_lab gtz-lab-poczta gtz-lab-poczta 64m "python -u lab/poczta.py 2525"
+  else rm -f "$QDIR/gtz-lab-poczta.container"; fi
+  # laboratoryjny odbiornik webhooków i atrapa API Jira: GTZ_LAB_HAK=0 wyłącza
+  if [ "${GTZ_LAB_HAK:-1}" = 1 ]; then
+    siec gtz-lab-hak true
+    kontener_lab gtz-lab-hak gtz-lab-hak 64m "python -u lab/hak.py 8080"
+  else rm -f "$QDIR/gtz-lab-hak.container"; fi
+  # laboratoryjny dostawca tożsamości OpenID Connect: GTZ_LAB_IDP=0 wyłącza; port tylko na 127.0.0.1
+  if [ "${GTZ_LAB_IDP:-1}" = 1 ]; then
+    [ -f $ETC/lab-idp.sekret ] || (umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=' > $ETC/lab-idp.sekret)
+    local sek
+    sek="$(cat $ETC/lab-idp.sekret)"
+    (umask 027
+     printf 'IDP_SEKRET=%s\n' "$sek" > $ETC/lab-idp.env
+     printf '%s\n' "GTZ_OIDC_ISSUER=http://gtz-lab-idp:8080" "GTZ_OIDC_KLIENT=gtz-panel-lab" "GTZ_OIDC_SEKRET=$sek" \
+       "GTZ_OIDC_NAZWA=Lab IdP" "GTZ_OIDC_HTTP=1" "GTZ_OIDC_ADMIN=gtz-admin" "GTZ_OIDC_OPERATOR=gtz-operator" \
+       "GTZ_OIDC_PODGLAD=gtz-podglad" "GTZ_OIDC_MFA=1" > $ETC/lab-idp-panel.env)
+    chown "root:$GIDK" $ETC/lab-idp.env $ETC/lab-idp-panel.env
+    siec gtz-lab-idp false
+    kontener_lab gtz-lab-idp gtz-lab-idp 96m "python -u lab/idp.py 8080" \
+      "PublishPort=127.0.0.1:$IDP_PORT:8080" "EnvironmentFile=$ETC/lab-idp.env" \
+      "Environment=IDP_ISSUER=http://gtz-lab-idp:8080 IDP_PUBLICZNY=http://127.0.0.1:$IDP_PORT IDP_KLIENT=gtz-panel-lab" \
+      "Environment=IDP_POWROT=http://127.0.0.1:$PORT/sso/powrot IDP_PO_WYLOGOWANIU=http://127.0.0.1:$PORT/logowanie"
+  else rm -f "$QDIR/gtz-lab-idp.container"; fi
+  # 0.13: laboratoryjny serwer kopii (SFTP na 2222, atrapa S3 na 9000) w sieci bez wyjścia: GTZ_LAB_KOPIE=0 wyłącza.
+  # Klucz hosta SFTP powstaje raz (obrazem panelu, bez zależności od ssh-keygen) i trafia do kontenera zmienną środowiska.
+  if [ "${GTZ_LAB_KOPIE:-1}" = 1 ]; then
+    if [ ! -s $ETC/lab-kopie.env ]; then
+      local pem
+      pem=$(P run --rm --network none "localhost/gaptally-panel:$wersja" python -c 'import base64
+from cryptography.hazmat.primitives import serialization as s
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K
+print(base64.b64encode(K.generate().private_bytes(s.Encoding.PEM, s.PrivateFormat.OpenSSH, s.NoEncryption())).decode())')
+      [ -n "$pem" ] || blad "nie udało się utworzyć klucza hosta laboratoryjnego serwera kopii"
+      (umask 027; printf 'LAB_KLUCZ_HOSTA_B64=%s\nLAB_S3_SEKRET=%s\n' "$pem" "$(head -c 18 /dev/urandom | base64 | tr -d '/+=')" \
+        > $ETC/lab-kopie.env)
+    fi
+    chown "root:$GIDK" $ETC/lab-kopie.env   # czyta go Podman konta panelu (także poniżej, przy kluczu publicznym)
+    local hostpub s3sek
+    hostpub=$(P run --rm --network none --env-file $ETC/lab-kopie.env "localhost/gaptally-panel:$wersja" python -c 'import base64, io, os, paramiko
+k = paramiko.Ed25519Key.from_private_key(io.StringIO(base64.b64decode(os.environ["LAB_KLUCZ_HOSTA_B64"]).decode()))
+print(k.get_name(), k.get_base64())')
+    s3sek=$(sed -n 's/^LAB_S3_SEKRET=//p' $ETC/lab-kopie.env)
+    (umask 027
+     printf '%s\n' "GTZ_KOPIE_ZDALNE=sftp" "GTZ_SFTP_HOST=gtz-lab-kopie" "GTZ_SFTP_PORT=2222" "GTZ_SFTP_LOGIN=kopie" \
+       "GTZ_SFTP_KATALOG=/kopie/gaptally" "GTZ_SFTP_KLUCZ_HOSTA=$hostpub" "GTZ_S3_ADRES=http://gtz-lab-kopie:9000" \
+       "GTZ_S3_REGION=eu-central-1" "GTZ_S3_KOSZYK=kopie-gtz" "GTZ_S3_PREFIKS=gaptally/" "GTZ_S3_KLUCZ_ID=LABKLUCZ" \
+       "GTZ_S3_SEKRET=$s3sek" > $ETC/lab-kopie-panel.env)
+    chown "root:$GIDK" $ETC/lab-kopie-panel.env
+    siec gtz-lab-kopie true
+    kontener_lab gtz-lab-kopie gtz-lab-kopie 96m "python -u lab/kopie.py 2222 9000" \
+      "EnvironmentFile=$ETC/lab-kopie.env" "Environment=LAB_KATALOG=/tmp/kopie" "Tmpfs=/tmp"
+  else rm -f "$QDIR/gtz-lab-kopie.container"; fi
+  kontener_panelu "$wersja"
+
+  SU daemon-reload
+  for j in gtz-lab-cel gtz-lab-poczta gtz-lab-hak gtz-lab-idp gtz-lab-kopie; do
+    [ -f "$QDIR/$j.container" ] && SU restart "$j.service"
+  done
+  SU restart gtz-panel.service
+
+  if [ -f $ETC/poswiadczenia.json ]; then chown "$KONTO:$GIDK" $ETC/poswiadczenia.json; chmod 0600 $ETC/poswiadczenia.json; fi
+  install -m 0755 "$komplet/deploy/gaptally" /usr/local/sbin/gaptally
+  czekaj_na_panel "$wersja" || blad "panel nie odpowiada poprawnie po $CZEKAJ_S s (sudo gaptally stan; journalctl --user -M $KONTO@ -u gtz-panel)"
+  echo "$wersja" > $ETC/wersja
+  info "Panel $wersja: http://127.0.0.1:$PORT/ (dostęp przez tunel SSH: ssh -L $PORT:127.0.0.1:$PORT <serwer>)"
+  echo "Pierwszy administrator: sudo gaptally utworz-admina <login> \"Imię Nazwisko\""
+}
+
+# ------------------------------------------------------------------ aktualizacja z powrotem
+aktualizuj() {
+  local komplet="${1:?podaj katalog kompletu nowej wersji}" wymus="${2:-}"
+  komplet="$(cd "$komplet" && pwd)"
+  [ -f "$komplet/panel/app/main.py" ] || blad "$komplet nie jest katalogiem kompletu GapTally ZAP Panel"
+  # 1.0.0-rc5: aktualizację prowadzi skrypt nowej wersji (nowe kroki, np. budowa obrazów modułów), nie zainstalowany
+  if [ -z "${GTZ_SKRYPT_KOMPLETU:-}" ] && [ -f "$komplet/deploy/gaptally" ] && [ "$(sha256sum < "$komplet/deploy/gaptally")" != "$(sha256sum < "$0")" ]; then
+    info "aktualizację prowadzi skrypt z kompletu nowej wersji"
+    GTZ_SKRYPT_KOMPLETU=1 exec bash "$komplet/deploy/gaptally" aktualizuj "$komplet" $wymus
+  fi
+  konto; zmienne_konta
+  local stara nowa znacznik kat
+  stara="$(obraz_panelu_w_quadlecie)"
+  nowa="$(wersja_kompletu "$komplet")"
+  [ -n "$stara" ] || blad "brak instalacji w trybie Podman (najpierw: sudo ./deploy/gaptally instaluj)"
+  [ -n "$nowa" ] || blad "nie rozpoznano wersji kompletu w $komplet"
+  [ "$stara" != "$nowa" ] || [ "$wymus" = --wymus ] || blad "wersja $nowa jest już zainstalowana (--wymus, by zainstalować ponownie)"
+  local wolne_mb
+  wolne_mb=$(df -Pm "$BAZA" | awk 'NR==2{print $4}')
+  [ "$wolne_mb" -ge 1024 ] || blad "za mało miejsca na dysku: $wolne_mb MB (potrzeba 1024 MB)"
+  if [ "$(pole_wykonawcy stan "(w.get('skan') or {}).get('status') == 'trwa'")" = True ] && [ "$wymus" != --wymus ]; then
+    blad "trwa skan – zaczekaj na jego koniec albo zatrzymaj go w panelu"
+  fi
+  info "aktualizacja $stara → $nowa"
+
+  # 1. nowy obraz obok starego: błąd budowy nie zmienia niczego w działającej instalacji
+  obraz_panelu "$komplet" "$nowa"
+
+  # 2. kopia: baza przy zatrzymanym panelu (spójna), wykonawca, plik quadlet
+  znacznik="$(date -u +%Y%m%dT%H%M%SZ)"
+  kat="$DANE/kopie/aktualizacja-$znacznik-$stara-$nowa"
+  SU stop gtz-panel.service
+  install -d -m 0750 -o "$KONTO" -g "$GIDK" "$kat"
+  for f in "$DANE"/panel.db "$DANE"/panel.db-wal "$DANE"/panel.db-shm; do [ -f "$f" ] && cp -p "$f" "$kat/"; done
+  cp -p $BAZA/wykonawca/wykonawca.py "$kat/"
+  cp -p "$QDIR/gtz-panel.container" "$kat/"
+  echo "$stara" > "$kat/wersja"
+  chown -R "$KONTO:$GIDK" "$kat"
+  echo "$kat" > $ETC/ostatnia-aktualizacja
+
+  # 3. przełączenie: wykonawca i panel w nowej wersji
+  zainstaluj_wykonawce "$komplet"
+  kontener_panelu "$nowa"
+  SU daemon-reload
+  SU start gtz-panel.service || true
+
+  # 4. kontrola; przy błędzie powrót bez pytania
+  if czekaj_na_panel "$nowa"; then
+    echo "$nowa" > $ETC/wersja
+    install -m 0755 "$komplet/deploy/gaptally" /usr/local/sbin/gaptally
+    # usługi laboratoryjne używają obrazu panelu (etykieta :lab): nowy kod laboratorium po aktualizacji (0.15)
+    if P image exists localhost/gaptally-panel:lab; then
+      P tag "localhost/gaptally-panel:$nowa" localhost/gaptally-panel:lab
+      for j in gtz-lab-cel gtz-lab-poczta gtz-lab-hak gtz-lab-idp gtz-lab-kopie; do
+        if [ -f "$QDIR/$j.container" ]; then SU restart "$j.service" || echo "uwaga: $j nie wystartował" >&2; fi
+      done
+    fi
+    sprzataj_obrazy "$nowa" "$stara"
+    logger -t gaptally "aktualizacja $stara -> $nowa: ok"
+    info "zaktualizowano do $nowa (kopia przed zmianą: $kat)"
+  else
+    echo "Panel $nowa nie przeszedł kontroli w $CZEKAJ_S s – powrót do $stara." >&2
+    P logs --tail 30 gtz-panel >&2 2>&1 || true
+    przywroc "$kat"
+    logger -t gaptally "aktualizacja $stara -> $nowa: nieudana, przywrócono $stara"
+    blad "aktualizacja nieudana, przywrócono wersję $stara (dane sprzed aktualizacji)"
+  fi
+}
+
+przywroc() {  # $1 = katalog kopii aktualizacji
+  local kat="$1" stara
+  stara="$(cat "$kat/wersja")"
+  P image exists "localhost/gaptally-panel:$stara" || blad "brak obrazu gaptally-panel:$stara – powrót niemożliwy"
+  SU stop gtz-panel.service || true
+  rm -f "$DANE"/panel.db-wal "$DANE"/panel.db-shm
+  for f in "$kat"/panel.db "$kat"/panel.db-wal "$kat"/panel.db-shm; do [ -f "$f" ] && cp -p "$f" "$DANE/"; done
+  install -m 0750 -o "$KONTO" -g "$GIDK" "$kat/wykonawca.py" $BAZA/wykonawca/
+  systemctl restart gaptally-wykonawca
+  install -m 0644 -o "$KONTO" -g "$GIDK" "$kat/gtz-panel.container" "$QDIR/gtz-panel.container"
+  SU daemon-reload
+  SU start gtz-panel.service
+  czekaj_na_panel "$stara" || blad "po powrocie panel $stara nie odpowiada – sprawdź: sudo gaptally stan"
+  echo "$stara" > $ETC/wersja
+  info "przywrócono wersję $stara"
+}
+
+powrot() {
+  konto; zmienne_konta
+  local kat
+  kat="$(cat $ETC/ostatnia-aktualizacja 2>/dev/null || true)"
+  [ -n "$kat" ] && [ -d "$kat" ] || blad "brak kopii z ostatniej aktualizacji"
+  [ "$(obraz_panelu_w_quadlecie)" != "$(cat "$kat/wersja")" ] || blad "wersja $(cat "$kat/wersja") już działa"
+  echo "Powrót do $(cat "$kat/wersja"): baza wraca do stanu sprzed aktualizacji ($(basename "$kat"))."
+  echo "Zmiany zapisane w panelu od tamtej chwili zostaną utracone."
+  if [ "${GTZ_TAK:-}" != 1 ]; then
+    read -r -p "Kontynuować? [t/N] " odp
+    [ "$odp" = t ] || [ "$odp" = T ] || blad "przerwano"
+  fi
+  przywroc "$kat"
+  rm -f $ETC/ostatnia-aktualizacja
+}
+
+sprzataj_obrazy() {  # zostają: bieżąca, poprzednia i obraz laboratorium
+  local t
+  for t in $(P images --format '{{.Tag}}' localhost/gaptally-panel 2>/dev/null); do
+    case "$t" in "$1"|"$2"|lab|"<none>") ;; *) P rmi "localhost/gaptally-panel:$t" >/dev/null 2>&1 || true ;; esac
+  done
+  P image prune -f >/dev/null 2>&1 || true
+}
+
+stan() {
+  konto; zmienne_konta
+  echo "Wersja: $(cat $ETC/wersja 2>/dev/null || echo '?')  (obraz panelu: $(obraz_panelu_w_quadlecie))"
+  echo "Konto: $KONTO  Panel: http://127.0.0.1:$PORT/  /zdrowie: $(curl -sS -m 8 "http://127.0.0.1:$PORT/zdrowie?wykonawca=1" 2>/dev/null || echo brak odpowiedzi)"
+  echo "Wykonawca: $(systemctl is-active gaptally-wykonawca) $(pole_wykonawcy zdrowie "w.get('wersja_wykonawcy')")"
+  P ps -a --filter name=gtz- --format '  {{.Names}}\t{{.Status}}\t{{.Image}}'
+  if [ -f $ETC/ostatnia-aktualizacja ]; then echo "Ostatnia aktualizacja (powrót możliwy): $(cat $ETC/ostatnia-aktualizacja)"; fi
+  journalctl -t gaptally -n 5 --no-pager -o short-iso 2>/dev/null | sed 's/^/  /' || true
+}
+
+utworz_admina() {
+  konto; zmienne_konta
+  [ $# -eq 2 ] || blad 'użycie: gaptally utworz-admina <login> "Imię Nazwisko"'
+  if [ -t 0 ]; then P exec -it gtz-panel python -m app.cli utworz-admina "$1" "$2"
+  else P exec -i gtz-panel python -m app.cli utworz-admina "$1" "$2"; fi
+}
+
+przeladuj() {  # nowe ustawienia z panel.env (adres, HTTPS, kopie, SMTP, SSO): plik quadlet panelu od nowa i restart
+  konto; zmienne_konta
+  local wersja
+  wersja=$(cat $ETC/wersja 2>/dev/null) || blad "brak $ETC/wersja: panel nie jest zainstalowany"
+  if [ -f $ETC/panel.env ]; then chown "root:$GIDK" $ETC/panel.env; chmod 0640 $ETC/panel.env; fi
+  kontener_panelu "$wersja"
+  SU daemon-reload
+  SU restart gtz-panel.service
+  czekaj_na_panel "$wersja" || blad "panel nie odpowiada poprawnie po $CZEKAJ_S s (sudo gaptally stan)"
+  info "panel $wersja uruchomiony z nowymi ustawieniami"
+}
+
+# ------------------------------------------------------------------ dozwolone cele (0.16)
+cele() {
+  python3 -c 'import json; [print(c) for c in json.load(open("/etc/gaptally-zap/wykonawca.json"))["dozwolone_cele"]]'
+}
+
+zmien_cel() {  # $1 = dodaj|usun, $2 = adres (prefiks zakończony /)
+  [ -n "${2:-}" ] || blad "podaj adres, np. https://aplikacja.klient.pl/"
+  python3 - "$1" "$2" <<'PY' || exit 1
+import json, re, sys
+akcja, cel = sys.argv[1], sys.argv[2]
+if not re.match(r"^https?://[A-Za-z0-9.-]+(:\d+)?/([^?#]*/)?$", cel):
+    sys.exit("BŁĄD: adres musi mieć postać http(s)://host[:port]/[ścieżka/] (zakończony ukośnikiem)")
+p = "/etc/gaptally-zap/wykonawca.json"
+k = json.load(open(p, encoding="utf-8"))
+lista = k["dozwolone_cele"]
+if akcja == "dodaj" and cel not in lista:
+    lista.append(cel)
+elif akcja == "usun":
+    if cel not in lista:
+        sys.exit("BŁĄD: %s nie jest na liście dozwolonych celów" % cel)
+    lista.remove(cel)
+json.dump(k, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+  systemctl restart gaptally-wykonawca
+  logger -t gaptally "dozwolony cel: $1 $2"
+  info "dozwolone cele wykonawcy:"; cele
+}
+
+spis_sieci() {
+  python3 -c 'import json; [print(c) for c in json.load(open("/etc/gaptally-zap/wykonawca.json")).get("spis_sieci", [])]'
+}
+
+zmien_siec_spisu() {  # $1 = dodaj|usun, $2 = CIDR sieci prywatnej, którą spis (Harvester) może odwiedzać
+  [ -n "${2:-}" ] || blad "podaj sieć CIDR, np. 10.20.0.0/16"
+  python3 - "$1" "$2" <<'PY' || exit 1
+import ipaddress, json, sys
+akcja, siec = sys.argv[1], sys.argv[2]
+if siec != "siec_skanera":
+    try:
+        siec = str(ipaddress.ip_network(siec, strict=False))
+    except ValueError:
+        sys.exit("BŁĄD: %s nie jest siecią CIDR (np. 10.20.0.0/16)" % siec)
+p = "/etc/gaptally-zap/wykonawca.json"
+k = json.load(open(p, encoding="utf-8"))
+lista = k.setdefault("spis_sieci", [])
+if akcja == "dodaj" and siec not in lista:
+    lista.append(siec)
+elif akcja == "usun":
+    if siec not in lista:
+        sys.exit("BŁĄD: %s nie jest na liście sieci spisu" % siec)
+    lista.remove(siec)
+json.dump(k, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+  systemctl restart gaptally-wykonawca
+  logger -t gaptally "sieć spisu: $1 $2"
+  info "sieci prywatne dopuszczone dla spisu:"; spis_sieci
+}
+
+# ------------------------------------------------------------------ zakończenie audytu (0.16)
+zakoncz_audyt() {  # $1 = katalog wyjściowy, $2 = --potwierdzam
+  konto; zmienne_konta
+  local wyj="${1:-}" znacznik host wersja
+  [ -n "$wyj" ] || blad "użycie: gaptally zakoncz-audyt <katalog-wyjściowy> --potwierdzam"
+  if [ "${2:-}" != --potwierdzam ]; then
+    echo "Zakończenie audytu: eksport wszystkich danych panelu do $wyj, potem NIEODWRACALNE usunięcie z tej maszyny"
+    echo "bazy, raportów, przebiegów, kopii, załączników, poświadczeń celów i ustawień. Powtórz z --potwierdzam."
+    exit 2
+  fi
+  [ "$(pole_wykonawcy stan "(w.get('skan') or {}).get('status') == 'trwa'")" != True ] || blad "trwa skan – zatrzymaj go przed zakończeniem audytu"
+  znacznik="$(date -u +%Y%m%dT%H%M%SZ)"; host="$(hostname -f 2>/dev/null || hostname)"
+  wersja="$(cat $ETC/wersja 2>/dev/null || echo '?')"
+  install -d -m 0700 "$wyj"
+  local arch="$wyj/gaptally-audyt-$znacznik.tar.gz" prot="$wyj/protokol-usuniecia-$znacznik"
+  info "1/3 eksport danych do $arch"
+  SU stop gtz-panel.service || true
+  systemctl stop gaptally-wykonawca || true
+  tar -C / -czf "$arch" "${DANE#/}" "${ETC#/}" 2>/dev/null || blad "eksport nieudany – nic nie usunięto"
+  tar -tzf "$arch" >/dev/null || blad "archiwum eksportu uszkodzone – nic nie usunięto"
+  chmod 0600 "$arch"
+  info "2/3 spis plików do usunięcia (z sumami SHA-256)"
+  find "$DANE" "$ETC" -type f -print0 | sort -z | xargs -0 -r sha256sum > "$prot.pliki"
+  info "3/3 usuwanie danych"
+  local n
+  n=$(wc -l < "$prot.pliki")
+  find "$DANE" -mindepth 1 -type f -exec shred -u -n 1 {} + 2>/dev/null || find "$DANE" -mindepth 1 -type f -delete
+  find "$DANE" -mindepth 1 -depth -type d -empty -delete
+  local f
+  for f in panel.env poswiadczenia.json lab-idp.env lab-idp-panel.env lab-idp.sekret lab-kopie.env lab-kopie-panel.env; do
+    [ -f "$ETC/$f" ] && { shred -u -n 1 "$ETC/$f" 2>/dev/null || rm -f "$ETC/$f"; }
+  done
+  python3 - <<'PY'
+import json
+p = "/etc/gaptally-zap/wykonawca.json"
+k = json.load(open(p, encoding="utf-8"))
+k["dozwolone_cele"] = []
+k["spis_sieci"] = [s for s in k.get("spis_sieci", []) if s == "siec_skanera"]   # sieci klienta nie zostają po audycie
+json.dump(k, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
+  install -d -m 0750 -o "$KONTO" -g "$GIDK" $DANE/{konfig,raporty,przebiegi,kopie}
+  P rm -f gaptally-zap >/dev/null 2>&1 || true
+  local pozostale
+  pozostale=$(find "$DANE" -type f | wc -l)
+  {
+    echo "PROTOKÓŁ USUNIĘCIA DANYCH AUDYTU – GapTally ZAP Panel $wersja"
+    echo "Maszyna: $host"
+    echo "Data (UTC): $znacznik"
+    echo "Wykonał (konto systemowe): ${SUDO_USER:-root}"
+    echo "Eksport przed usunięciem: $(basename "$arch")"
+    echo "SHA-256 eksportu: $(sha256sum "$arch" | cut -d' ' -f1)"
+    echo "Usunięte pliki: $n (lista z sumami SHA-256: $(basename "$prot.pliki"))"
+    echo "Metoda: shred -u -n 1 (jedno nadpisanie i usunięcie), a gdy niedostępne: usunięcie"
+    echo "Usunięte też: poświadczenia celów, ustawienia panelu, lista dozwolonych celów wykonawcy"
+    echo "Pliki danych pozostałe po usunięciu: $pozostale"
+    echo "SHA-256 listy plików: $(sha256sum "$prot.pliki" | cut -d' ' -f1)"
+    echo
+    echo "Uwaga: na dyskach SSD i w migawkach maszyny wirtualnej nadpisanie nie gwarantuje usunięcia fizycznego;"
+    echo "pełne usunięcie zapewnia skasowanie dysku maszyny przez administratora środowiska klienta."
+    echo
+    echo "Podpis wykonującego: ............................   Podpis przedstawiciela klienta: ............................"
+  } > "$prot.txt"
+  chmod 0600 "$prot.txt" "$prot.pliki"
+  systemctl start gaptally-wykonawca || true
+  SU start gtz-panel.service || true
+  logger -t gaptally "zakończenie audytu: eksport $arch, usunięto $n plików"
+  info "gotowe: $prot.txt"
+  echo "Panel działa z pustą bazą. Pierwszy administrator: sudo gaptally utworz-admina <login> \"Imię Nazwisko\""
+}
+
+# ------------------------------------------------------------------ gotowość maszyny (1.0.0-rc2)
+G_BLEDY=0; G_UWAGI=0
+g_ok() { printf '  OK     %s\n' "$*"; }
+g_uw() { printf '  UWAGA  %s\n' "$*"; G_UWAGI=$((G_UWAGI + 1)); }
+g_bl() { printf '  BŁĄD   %s\n' "$*"; G_BLEDY=$((G_BLEDY + 1)); }
+
+gotowosc() {  # przed instalacją: wymagania maszyny; po instalacji także osiągalność dozwolonych celów z sieci skanera
+  local komplet v mem_mb cpu wolne_gb kat ntp arch_k
+  komplet="$(cd "$(dirname "$0")/.." && pwd)"
+  info "Gotowość maszyny do instalacji GapTally ZAP Panel (profil $PROFIL)"
+  echo "System"
+  # shellcheck disable=SC1091
+  if [ -r /etc/os-release ]; then . /etc/os-release; g_ok "${PRETTY_NAME:-nieznany}, jądro $(uname -r), $(uname -m)"; else g_uw "brak /etc/os-release"; fi
+  case "${ID:-}:${ID_LIKE:-}" in
+    debian:*|ubuntu:*|*:*debian*|*:*rhel*|*:*fedora*|rhel:*|rocky:*|almalinux:*|ol:*) ;;
+    *) g_uw "system spoza listy sprawdzonych (Debian, Ubuntu, RHEL i zgodne)";;
+  esac
+  if [ -f "$komplet/obrazy/ARCH" ]; then
+    arch_k="$(cat "$komplet/obrazy/ARCH")"
+    case "$(uname -m):$arch_k" in x86_64:amd64|aarch64:arm64) g_ok "paczka offline $arch_k pasuje do procesora";;
+      *) g_bl "paczka offline jest dla $arch_k, a procesor to $(uname -m): potrzebna paczka drugiej architektury";; esac
+  fi
+  [ "$(ps -p 1 -o comm= 2>/dev/null)" = systemd ] && g_ok "systemd jako proces 1" || g_bl "systemd nie jest procesem 1 (w WSL: [boot] systemd=true w /etc/wsl.conf)"
+  [ "$(stat -fc %T /sys/fs/cgroup 2>/dev/null)" = cgroup2fs ] && g_ok "cgroup v2" || g_bl "brak cgroup v2 (wymagane do limitów pamięci kontenerów bez roota)"
+  if command -v getenforce >/dev/null 2>&1; then g_ok "SELinux: $(getenforce) (instalator dodaje własny moduł polityki)"; fi
+
+  echo "Zasoby"
+  mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo); cpu=$(nproc)
+  if [ "$PROFIL" = rejestr ]; then [ "$mem_mb" -ge 1800 ] && g_ok "pamięć $mem_mb MB (tryb Rejestr: wystarczą 2 GB)" || g_bl "pamięć $mem_mb MB: minimum 2 GB"
+  elif [ "$mem_mb" -ge 7500 ]; then g_ok "pamięć $mem_mb MB"; elif [ "$mem_mb" -ge 3800 ]; then g_uw "pamięć $mem_mb MB: wystarczy do skanów pasywnych, do aktywnych zalecane 8 GB"; else g_bl "pamięć $mem_mb MB: minimum 4 GB"; fi
+  [ "$cpu" -ge 2 ] && g_ok "procesory: $cpu" || g_uw "procesory: $cpu (zalecane co najmniej 2)"
+  kat=/opt; [ -d $BAZA ] && kat=$BAZA
+  wolne_gb=$(df -Pk "$kat" | awk 'NR==2 {print int($4/1048576)}')
+  if [ -d $BAZA ]; then  # po instalacji obrazy już są: miejsce potrzebne na raporty, kopie i aktualizacje
+    if [ "$wolne_gb" -ge 10 ]; then g_ok "wolne miejsce w $kat: $wolne_gb GB"; elif [ "$wolne_gb" -ge 2 ]; then g_uw "wolne miejsce w $kat: $wolne_gb GB (aktualizacja buduje nowy obraz; zalecane 10 GB)"; else g_bl "wolne miejsce w $kat: $wolne_gb GB (raporty i kopie mogą się nie zapisać)"; fi
+  elif [ "$PROFIL" = rejestr ]; then [ "$wolne_gb" -ge 5 ] && g_ok "wolne miejsce w $kat: $wolne_gb GB" || g_bl "wolne miejsce w $kat: $wolne_gb GB (tryb Rejestr: minimum 5 GB)"
+  elif [ "$wolne_gb" -ge 20 ]; then g_ok "wolne miejsce w $kat: $wolne_gb GB"; elif [ "$wolne_gb" -ge 10 ]; then g_uw "wolne miejsce w $kat: $wolne_gb GB (zalecane 20 GB)"; else g_bl "wolne miejsce w $kat: $wolne_gb GB (minimum 10 GB: obrazy panelu i skanera, kopie, raporty)"; fi
+
+  echo "Oprogramowanie"
+  if command -v podman >/dev/null 2>&1; then
+    v=$(podman --version | awk '{print $3}')
+    if [ "$(printf '%s\n4.4.0\n' "$v" | sort -V | head -1)" = 4.4.0 ]; then g_ok "Podman $v"; else g_bl "Podman $v: wymagany 4.4 lub nowszy (quadlet)"; fi
+    [ -x /usr/libexec/podman/quadlet ] && g_ok "quadlet" || g_bl "brak /usr/libexec/podman/quadlet"
+  else g_bl "brak Podmana (Debian/Ubuntu: apt install podman; RHEL: dnf install podman)"; fi
+  command -v newuidmap >/dev/null 2>&1 && g_ok "newuidmap (kontenery bez roota)" || g_bl "brak newuidmap (Debian/Ubuntu: apt install uidmap; RHEL: dnf install shadow-utils)"
+  command -v curl >/dev/null 2>&1 && g_ok "curl" || g_bl "brak curl"
+  python3 -c 'import yaml' 2>/dev/null && g_ok "python3 z modułem YAML" || g_bl "brak modułu YAML dla python3 (Debian/Ubuntu: apt install python3-yaml; RHEL: dnf install python3-pyyaml)"
+  command -v loginctl >/dev/null 2>&1 && g_ok "loginctl (usługi konta bez logowania)" || g_bl "brak loginctl (systemd-logind)"
+
+  echo "Czas i sieć"
+  ntp=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo "?")
+  # 0.17: cofający się zegar systemowy gubił sesje panelu; synchronizacja czasu jest potrzebna też do okien autoryzacji
+  [ "$ntp" = yes ] && g_ok "zegar zsynchronizowany (NTP), strefa $(timedatectl show -p Timezone --value 2>/dev/null)" || g_uw "zegar nie jest zsynchronizowany (timedatectl: NTPSynchronized=$ntp): okna autoryzacji liczą się z zegara maszyny"
+  if command -v ss >/dev/null 2>&1 && ss -Hltn "sport = :$PORT" | grep -q .; then
+    if [ -f $ETC/konto ]; then g_ok "port $PORT zajęty przez zainstalowany panel"; else g_bl "port $PORT jest zajęty przez inny program (zmień: GTZ_PORT=…)"; fi
+  else g_ok "port $PORT wolny"; fi
+
+  if [ "$PROFIL" = rejestr ]; then
+    echo "Tryb Rejestr: bez skanera, osiągalność celów nie dotyczy tej instalacji."
+  elif [ -f $ETC/wykonawca.json ]; then
+    echo "Po instalacji: dozwolone cele z sieci skanera"
+    gotowosc_cele
+  else
+    echo "Instalacja jeszcze nie została wykonana: osiągalność celów sprawdzi to polecenie po instalacji i cel-dodaj."
+  fi
+  echo
+  if [ "$G_BLEDY" -gt 0 ]; then echo "WYNIK: $G_BLEDY błędów, $G_UWAGI uwag. Usuń błędy przed $([ -f $ETC/wykonawca.json ] && echo audytem || echo instalacją)."; exit 1; fi
+  echo "WYNIK: gotowa ($G_UWAGI uwag)."
+}
+
+gotowosc_cele() {
+  local siec obraz
+  konto; zmienne_konta
+  siec=$(python3 -c 'import json; print(json.load(open("/etc/gaptally-zap/wykonawca.json"))["siec"])')
+  obraz=$(P inspect -f '{{.ImageName}}' gtz-panel 2>/dev/null || true)
+  [ -n "$obraz" ] || { g_bl "panel nie działa: nie ma czym sprawdzić sieci $siec"; return; }
+  if [ -z "$(cele)" ]; then g_uw "lista dozwolonych celów jest pusta (sudo gaptally cel-dodaj <adres>)"; return; fi
+  while IFS= read -r wiersz; do
+    case "$wiersz" in OK*) g_ok "${wiersz#OK }";; UWAGA*) g_uw "${wiersz#UWAGA }";; *) g_bl "${wiersz#BLAD }";; esac
+  done < <(cele | P run --rm -i --network "$siec" --entrypoint python3 "$obraz" -c '
+import socket, ssl, sys, time, urllib.request, urllib.error
+from urllib.parse import urlsplit
+kontekst = ssl.create_default_context()
+for cel in (w.strip() for w in sys.stdin if w.strip()):
+    u = urlsplit(cel); host, port = u.hostname, u.port or (443 if u.scheme == "https" else 80)
+    try:
+        adresy = sorted({a[4][0] for a in socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)})
+    except OSError as e:
+        print("BLAD %s: nazwa %s nie rozwiązuje się w sieci skanera (%s)" % (cel, host, e)); continue
+    t = time.monotonic()
+    try:
+        socket.create_connection((host, port), timeout=8).close()
+    except OSError as e:
+        print("BLAD %s: %s (%s) port %d nieosiągalny: %s" % (cel, host, ", ".join(adresy[:3]), port, e)); continue
+    ms = int((time.monotonic() - t) * 1000)
+    req = urllib.request.Request(cel, method="GET", headers={"User-Agent": "GapTally-gotowosc"})
+    try:
+        kod = urllib.request.urlopen(req, timeout=15, context=kontekst).status
+    except urllib.error.HTTPError as e:
+        kod = e.code
+    except ssl.SSLCertVerificationError as e:
+        print("UWAGA %s: TCP %d ms, certyfikat TLS nie przechodzi weryfikacji (%s); ZAP skanuje mimo to" % (cel, ms, e.verify_message)); continue
+    except Exception as e:
+        print("BLAD %s: TCP %d ms, brak odpowiedzi HTTP: %s" % (cel, ms, e)); continue
+    print(("OK" if kod < 500 else "UWAGA") + " %s: %s, TCP %d ms, HTTP %d" % (cel, ", ".join(adresy[:3]), ms, kod))
+' 2>&1)
+}
+
+eksport_danych() {  # 1.0.0-rc14: $1 = projekt (domyślnie 1), $2 = katalog docelowy (domyślnie kopie panelu)
+  konto; zmienne_konta
+  local pid="${1:-1}" wyj="${2:-}" w plik
+  case "$pid" in ''|*[!0-9]*) blad "użycie: gaptally eksport-danych [numer-projektu] [katalog]" ;; esac
+  w="$(P exec gtz-panel python -m app.eksport_danych "$pid" /dane/kopie)" || blad "eksport nieudany (sudo gaptally stan)"
+  plik="$DANE/kopie/$(basename "$w")"
+  [ -f "$plik" ] || blad "nie znaleziono pliku eksportu $plik"
+  if [ -n "$wyj" ]; then
+    install -d -m 0700 "$wyj"
+    install -m 0600 "$plik" "$wyj/" && rm -f "$plik"
+    plik="$wyj/$(basename "$plik")"
+  fi
+  info "eksport projektu $pid: $plik"
+  echo "SHA-256: $(sha256sum "$plik" | cut -d' ' -f1) (spis plików z sumami: manifest.json w archiwum)"
+}
+
+kopie_wczytaj() {  # 1.0.0-rc14: $1 = plik kopii z nośnika (obok musi leżeć <plik>.sha256)
+  konto; zmienne_konta
+  local plik="${1:-}" nazwa
+  [ -f "$plik" ] && [ -f "$plik.sha256" ] || blad "użycie: gaptally kopie-wczytaj <gaptally-zap-….tar.gz> (obok plik .sha256)"
+  nazwa="$(basename "$plik")"
+  [ ! -e "$DANE/kopie/$nazwa" ] || blad "kopia $nazwa jest już w $DANE/kopie"
+  install -m 0640 -o "$KONTO" -g "$GIDK" "$plik" "$DANE/kopie/$nazwa"
+  install -m 0640 -o "$KONTO" -g "$GIDK" "$plik.sha256" "$DANE/kopie/$nazwa.sha256"
+  if ! P exec gtz-panel python -m app.cli kopie-zarejestruj "$nazwa"; then
+    rm -f "$DANE/kopie/$nazwa" "$DANE/kopie/$nazwa.sha256"
+    blad "kopia odrzucona"
+  fi
+  echo "Odtworzenie: sudo gaptally odtworz $nazwa (albo strona Kopie w panelu)"
+}
+
+panel_cli() {  # polecenia app.cli w kontenerze panelu (dane panelu, klucz sekretów, kopie)
+  konto; zmienne_konta
+  P exec gtz-panel python -m app.cli "$@"
+}
+
+polecenie="${1:-}"
+shift || true
+case "$polecenie" in
+  instaluj) instaluj "$@" ;;
+  aktualizuj) aktualizuj "$@" ;;
+  powrot) powrot ;;
+  stan) stan ;;
+  przeladuj) przeladuj ;;
+  utworz-admina) utworz_admina "$@" ;;
+  cele) cele ;;
+  cel-dodaj) zmien_cel dodaj "$@" ;;
+  cel-usun) zmien_cel usun "$@" ;;
+  spis-sieci) spis_sieci ;;
+  spis-siec-dodaj) zmien_siec_spisu dodaj "$@" ;;
+  spis-siec-usun) zmien_siec_spisu usun "$@" ;;
+  zakoncz-audyt) zakoncz_audyt "$@" ;;
+  eksport-danych) eksport_danych "$@" ;;
+  kopie-wczytaj) kopie_wczytaj "$@" ;;
+  odtworz) panel_cli odtworz "$@" ;;
+  gotowosc) gotowosc ;;
+  klucz-stan|rotuj-klucz|kopia|kopie-klucz-sftp|kopie-zdalne|kopie-pobierz) panel_cli "$polecenie" "$@" ;;
+  *) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

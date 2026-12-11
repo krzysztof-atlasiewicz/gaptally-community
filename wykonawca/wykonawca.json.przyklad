@@ -1,0 +1,9 @@
+{
+  "dane": "/opt/gaptally-zap/dane",
+  "gniazdo": "/opt/gaptally-zap/run/wykonawca.sock",
+  "siec": "gtz-lab",
+  "obraz_repo": "ghcr.io/zaproxy/zaproxy",
+  "etykieta": "gaptally-zap",
+  "dozwolone_cele": ["http://gtz-lab-cel:8000/aplikacja/"],
+  "max_minut": {"pasywny": 30, "aktywny": 95}
+}

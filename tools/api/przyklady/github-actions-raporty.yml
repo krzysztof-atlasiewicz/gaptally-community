@@ -1,0 +1,49 @@
+# Semgrep i Trivy w GitHub Actions, wyniki SARIF do rejestru GapTally z bramką na ryzyku wysokim (1.0.0-rc17).
+# Skanery działają na zwykłym runnerze; wysyłka idzie z runnera self-hosted na serwerze panelu (panel słucha
+# tylko na localhost) albo przez tunel lub proxy z TLS. Sekrety: GAPTALLY_URL, GAPTALLY_TOKEN (zakres „pasywny”).
+name: skanery-do-gaptally
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  skanery:
+    runs-on: ubuntu-latest
+    container: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v7
+      - name: Semgrep (SARIF)
+        run: semgrep scan --config auto --sarif --output semgrep.sarif || true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sarif
+          path: semgrep.sarif
+  zaleznosci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Trivy (SARIF)
+        run: |
+          docker run --rm -v "$PWD":/src -w /src aquasec/trivy:latest fs --format sarif --output trivy.sarif .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sarif-trivy
+          path: trivy.sarif
+  gaptally:
+    needs: [skanery, zaleznosci]
+    runs-on: [self-hosted, gaptally]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Rejestr GapTally i bramka
+        env:
+          GAPTALLY_URL: ${{ secrets.GAPTALLY_URL }}
+          GAPTALLY_TOKEN: ${{ secrets.GAPTALLY_TOKEN }}
+        run: |
+          kod=0
+          for f in semgrep.sarif trivy.sarif; do
+            python3 tools/api/gaptally_raport.py "$f" --prog wysokie || kod=$?
+          done
+          exit $kod

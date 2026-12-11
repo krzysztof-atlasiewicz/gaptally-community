@@ -1,0 +1,34 @@
+{% extends "baza.html" %}{% block tytul %}Raport końcowy{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Raport końcowy z audytu</h1>
+<p class="opis">Jeden dokument za cały projekt {{ d.projekt.nazwa }}: podsumowanie dla kierownictwa, zakres i zgody, przebiegi, ustalenia z zaleceniami i stan poprawek. Dane pochodzą z rejestru podatności; fałszywe alarmy są tylko policzone. Wersję DOCX można poprawić przed wysłaniem klientowi.</p></div>
+<div class="przyciski"><a class="przycisk zolty" href="/raport-koncowy.pdf">Pobierz PDF</a> <a class="przycisk drugi" href="/raport-koncowy.docx">Pobierz DOCX</a></div></div>
+
+<div class="siatka">
+<section class="karta" aria-labelledby="rk-stan">
+<h2 id="rk-stan">Co znajdzie się w raporcie</h2>
+<p><strong>{{ d.ustalenia|length }} ustaleń</strong> z {{ d.wszystkie }} pozycji rejestru (fałszywe alarmy: {{ d.falszywe }}, czekające na ocenę: {{ d.niezweryfikowane }}{{ ', w raporcie jako niezweryfikowane' if d.do_oceny and d.niezweryfikowane }}).</p>
+<div class="scroll"><table><thead><tr><th scope="col">Ryzyko</th><th scope="col">Ustalenia</th><th scope="col">Wystąpienia</th><th scope="col">Otwarte</th><th scope="col">Naprawione</th></tr></thead><tbody>
+{% for k in RYZYKA %}<tr><th scope="row">{{ k }}</th><td>{{ d.licz[k].ustalenia }}</td><td>{{ d.licz[k].wystapienia }}</td><td>{{ d.licz[k].otwarte }}</td><td>{{ d.licz[k].naprawione }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="drobne">Przebiegi: {{ d.przebiegi|length }}; autoryzacje: {{ d.autoryzacje|length }}; cele: {{ d.zakresy|length }}.{% if d.niezweryfikowane %} Przed wysłaniem raportu oceń alerty w <a href="/rejestr?walidacja=do+oceny">rejestrze</a>.{% endif %}</p>
+</section>
+
+<section class="karta" aria-labelledby="rk-ust">
+<h2 id="rk-ust">Ustawienia raportu</h2>
+{% if ROLE[u.rola] >= ROLE['operator'] %}
+<form method="post" action="/raport-koncowy" class="pion">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Tytuł <input name="tytul" value="{{ d.ust.tytul }}" maxlength="200" required></label>
+  <label>Wnioski audytora <span class="podp">Na początku podsumowania dla kierownictwa. Akapity oddziel pustym wierszem.</span>
+  <textarea name="wnioski" rows="8" maxlength="20000">{{ d.ust.wnioski }}</textarea></label>
+  <label class="wiersz"><input type="checkbox" name="do_oceny" value="1" {{ 'checked' if d.ust.do_oceny }}> Uwzględnij alerty czekające na ocenę (oznaczone jako niezweryfikowane)</label>
+  <div><button>Zapisz ustawienia</button></div>
+  {% if d.ust.zmieniono %}<p class="drobne">Ostatnia zmiana: {{ lokalny(d.ust.zmieniono) }}, {{ d.ust.zmienil }}.</p>{% endif %}
+</form>
+{% else %}
+<p>Tytuł: {{ d.ust.tytul }}</p><p class="drobne">Ustawienia raportu zmienia operator lub administrator.</p>
+{% endif %}
+</section>
+</div>
+{% endblock %}

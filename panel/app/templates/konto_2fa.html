@@ -1,0 +1,42 @@
+{% extends "baza.html" %}{% block tytul %}Konto{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Moje konto</h1><p class="opis">{{ k.nazwa }} ({{ k.login }}), rola {{ NAZWY_RO[k.rola] }}.{% if k.sso_id %} Logowanie SSO: {{ k.sso_id }}.{% endif %}</p></div>{% if not tylko_sso %}<a class="przycisk drugi" href="/haslo">Zmień hasło</a>{% endif %}</div>
+{% if sesja_sso %}<p class="karta drobne">Zalogowano przez SSO: hasło i drugi składnik sprawdza dostawca tożsamości. Kod TOTP poniżej dotyczy tylko logowania hasłem panelu.</p>{% endif %}
+<div class="siatka-2">
+<section class="karta" id="totp">
+<h2>Logowanie dwuskładnikowe (TOTP)</h2>
+{% if k.totp_sekret %}
+<p><span class="znak ok">Włączone</span> Przy logowaniu panel prosi o kod z aplikacji.</p>
+{% if wymagany %}<p class="drobne">Dla Twojej roli drugi składnik jest obowiązkowy. Zmiana telefonu: poproś administratora o reset, a przy następnym logowaniu skonfigurujesz nową aplikację.</p>
+{% else %}
+<details class="potwierdz"><summary class="przycisk niebezp-obrys">Wyłącz…</summary><div class="potwierdz-pole">
+<form method="post" action="/konto/2fa/wylacz" class="pion"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Aktualny kod z aplikacji <input name="kod" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+<button class="niebezp">Wyłącz logowanie dwuskładnikowe</button></form></div></details>
+{% endif %}
+{% else %}
+{% if wymagany %}<p class="ostrzezenie">Dla Twojej roli logowanie dwuskładnikowe jest obowiązkowe. Skonfiguruj je, aby przejść dalej.</p>{% endif %}
+<ol class="kroki">
+<li>Zainstaluj aplikację uwierzytelniającą (np. Microsoft Authenticator, Google Authenticator, Aegis, 1Password).</li>
+<li>Zeskanuj kod QR{% if not qr %} (niedostępny w tej instalacji){% endif %} albo wpisz klucz ręcznie.
+{% if qr %}<p><img src="{{ qr }}" alt="Kod QR do dodania konta GapTally ZAP w aplikacji uwierzytelniającej" width="200" height="200" class="qr"></p>{% endif %}
+<p class="drobne">Klucz: <code>{{ sekret|batch(4)|map('join')|join(' ') }}</code> · typ: oparty na czasie, 6 cyfr, 30 s</p></li>
+<li>Wpisz kod pokazany w aplikacji.
+<form method="post" action="/konto/2fa" class="wiersz"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Kod <input name="kod" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+<button>Włącz</button></form></li>
+</ol>
+{% endif %}
+</section>
+<section class="karta" id="powiadomienia">
+<h2>Powiadomienia e-mail</h2>
+{% if not smtp %}<p class="info">Serwer poczty nie jest skonfigurowany (plik <code>/etc/gaptally-zap/panel.env</code> na serwerze). Adres można zapisać już teraz.</p>{% endif %}
+<p class="drobne">Wiadomość po zakończeniu każdego przebiegu: ocena, liczba alertów według ryzyka i nowe alerty wysokie wobec poprzedniego raportu. Bez szczegółów podatności.</p>
+<form method="post" action="/konto/powiadomienia" class="pion"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Adres e-mail <input type="email" name="email" value="{{ k.email or '' }}" autocomplete="email"></label>
+<label class="check"><input type="checkbox" name="powiadomienia" value="1" {{ 'checked' if k.powiadomienia }}> Wysyłaj powiadomienia o przebiegach</label>
+<div class="przyciski"><button>Zapisz</button></div></form>
+{% if smtp and k.email %}<form method="post" action="/konto/powiadomienia/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly drugi">Wyślij wiadomość testową</button></form>{% endif %}
+</section>
+</div>
+{% endblock %}

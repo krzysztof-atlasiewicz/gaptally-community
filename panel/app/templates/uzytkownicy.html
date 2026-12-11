@@ -1,0 +1,37 @@
+{% extends "baza.html" %}{% block tytul %}Użytkownicy{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Użytkownicy i role</h1>
+<p class="opis"><strong>Administrator</strong>: konta, autoryzacje, aktualizacja i powrót wersji, pobieranie kopii, dziennik. <strong>Operator</strong>: zakres planów, start i stop skanu, rejestr, kopie. <strong>Podgląd</strong>: tylko odczyt i eksport rejestru. Operator i podgląd pracują w projektach, których są członkami (<a href="/projekty">Projekty</a>); nowe konto trafia do bieżącego projektu.</p></div></div>
+<section class="karta" id="sso"><h2>Logowanie SSO</h2>
+{% if ldap_k %}<p>{% if ldap_k.blad %}<span class="znak zle">błąd konfiguracji</span> LDAP: {{ ldap_k.blad }}{% else %}<span class="znak ok">włączone</span> logowanie domenowe {{ ldap_k.nazwa }} · <code>{{ ldap_k.url }}</code> · szyfrowanie {{ ldap_k.tls }} · baza <code>{{ ldap_k.baza }}</code>{% endif %}</p>
+<p class="drobne">{% if ldap_k.mapowanie %}Konta tworzą się przy pierwszym logowaniu, rola według grup (memberOf){% for r in ['administrator','operator','podglad'] %}{% if ldap_k.mapa[r] %}; {{ NAZWY_RO[r] }}: {{ ldap_k.mapa[r]|join(', ') }}{% endif %}{% endfor %}.{% else %}Zalogować się może konto założone w panelu z identyfikatorem SSO równym nazwie konta w domenie.{% endif %} Konta z hasłem lokalnym logują się nim.</p>
+{% endif %}{% if sso_k %}<p><span class="znak ok">włączone</span> {{ sso_k.nazwa }} · wystawca <code>{{ sso_k.issuer }}</code> · klient <code>{{ sso_k.klient }}</code>{% if sso_k.mfa %} · wymagane MFA u dostawcy{% endif %}</p>
+<p class="drobne">Identyfikator osoby z roszczeń: {{ sso_k.login }}.
+{% if sso_k.mapowanie %}Rola konta według grup z roszczenia <code>{{ sso_k.grupy }}</code>{% for r in ['administrator','operator','podglad'] %}{% if sso_k.mapa[r] %}; {{ NAZWY_RO[r] }}: {{ sso_k.mapa[r]|join(', ') }}{% endif %}{% endfor %}. Konto tworzy się przy pierwszym logowaniu, a rola jest ustawiana przy każdym logowaniu (zmiana roli tutaj obowiązuje do następnego logowania SSO). Nowe konto operatora lub podglądu nie ma projektu: dodaj je na stronie projektu.
+{% else %}Bez mapowania grup: zalogować się może tylko konto z identyfikatorem SSO nadanym poniżej; rolę ustawiasz tutaj.{% endif %}
+{% if tylko_admin_haslem %}Hasłem panelu logują się tylko administratorzy (dostęp awaryjny).{% endif %}</p>
+{% else %}<p class="drobne">Wyłączone. Konfiguracja (Microsoft Entra ID, Keycloak, Google i inni dostawcy OpenID Connect) jest w pliku <code>/etc/gaptally-zap/panel.env</code> na serwerze; opis w README.</p>{% endif %}
+</section>
+<details class="karta">
+<summary><h2>Nowe konto</h2></summary>
+<form method="post" action="/uzytkownicy" class="siatka-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Login <input name="login" required autocomplete="off"></label>
+  <label>Imię i nazwisko <input name="nazwa" required autocomplete="off"></label>
+  <label>Rola <select name="rola"><option value="podglad">podgląd</option><option value="operator">operator</option><option value="administrator">administrator</option></select></label>
+  <label>Hasło startowe <span class="podp" id="p-start">min. 12 znaków; użytkownik zmieni je przy pierwszym logowaniu{% if sso_k %}; puste przy koncie tylko z SSO{% endif %}</span><input type="password" name="haslo" {{ '' if sso_k else 'required' }} minlength="12" autocomplete="new-password" aria-describedby="p-start"></label>
+  {% if sso_k %}<label>Identyfikator SSO <span class="podp" id="p-sso">e-mail lub nazwa konta u dostawcy; opcjonalnie</span><input name="sso_id" autocomplete="off" aria-describedby="p-sso"></label>{% endif %}
+  <div class="cala"><button>Dodaj konto</button></div>
+</form>
+</details>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Login</th><th role="columnheader" scope="col">Nazwa</th><th role="columnheader" scope="col">Rola, stan i nowe hasło</th><th role="columnheader" scope="col">Utworzono</th></tr></thead><tbody role="rowgroup">
+{% for k in lista %}<tr role="row" class="{{ '' if k.aktywny else 'wyszarz' }}"><td role="cell" data-l="Login"><strong>{{ k.login }}</strong>{% if k.blokada_do %}<br><span class="znak zle">blokada do {{ lokalny(k.blokada_do)[11:] }}</span>{% endif %}</td><td role="cell" data-l="Nazwa">{{ k.nazwa }}<br>{% if k.totp_sekret %}<span class="znak ok">2FA</span>{% else %}<span class="znak">bez 2FA</span>{% endif %}{% if k.powiadomienia %} <span class="znak">e-mail</span>{% endif %}{% if k.sso_id %} <span class="znak{{ ' ok' if k.sso_podmiot }}" title="{{ 'powiązane' if k.sso_podmiot else 'czeka na pierwsze logowanie' }}">SSO</span>{% endif %}{% if k.haslo == HASLO_SSO %} <span class="znak">bez hasła</span>{% endif %}<br><span class="drobne">{% if k.rola == 'administrator' %}wszystkie projekty{% else %}{% for n, r in czl.get(k.id, []) %}{{ n }} ({{ NAZWY_RO[r] }}){{ ', ' if not loop.last }}{% else %}bez projektu{% endfor %}{% endif %}</span>{% if k.sso_id %}<br><span class="drobne">SSO: {{ k.sso_id }}{% if k.sso_ostatnio %}, ostatnio {{ lokalny(k.sso_ostatnio) }}{% else %}, jeszcze bez logowania{% endif %}</span>{% endif %}</td>
+<td role="cell" data-l="Zmiana"><form method="post" action="/uzytkownicy/{{ k.id }}" class="wiersz"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Rola <select name="rola">{% for r in ['podglad','operator','administrator'] %}<option value="{{ r }}" {{ 'selected' if k.rola == r }}>{{ NAZWY_RO[r] }}</option>{% endfor %}</select></label>
+<label class="check"><input type="checkbox" name="aktywny" value="1" {{ 'checked' if k.aktywny }}> aktywne</label>
+{% if k.totp_sekret %}<label class="check"><input type="checkbox" name="reset_2fa" value="1"> reset 2FA</label>{% endif %}
+<label>Nowe hasło <span class="podp">opcjonalnie</span><input type="password" name="nowe_haslo" autocomplete="new-password"></label>
+{% if sso_k or k.sso_id %}<label>Identyfikator SSO <span class="podp">pusty: bez SSO</span><input name="sso_id" value="{{ k.sso_id or '' }}" autocomplete="off"></label>{% endif %}
+<button class="maly">Zapisz</button></form></td>
+<td role="cell" data-l="Utworzono" class="drobne">{{ lokalny(k.utworzono) }}</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

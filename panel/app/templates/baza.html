@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{% block odswiez %}{% endblock %}
+<title>{% block tytul %}Panel{% endblock %} · GapTally ZAP</title>
+<link rel="icon" href="/static/znak.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/styl.css">
+</head>
+<body>
+<a class="pomin" href="#tresc">Przejdź do treści</a>
+{% macro pozycja(href, nazwa, licznik=0, opis_licznika="do oceny") -%}
+<a href="{{ href }}"{% set sc = sciezka or '' %}{% if sc == href or (href != '/' and sc.startswith(href ~ '/')) %} aria-current="page"{% endif %}>{{ nazwa }}{% if licznik %} <span class="licznik" aria-label="{{ licznik }} {{ opis_licznika }}">{{ licznik }}</span>{% endif %}</a>
+{%- endmacro %}
+<header class="gora">
+ <div class="gora-w">
+  <a class="marka" href="/"><span class="mark" aria-hidden="true">G</span>GapTally <small>{{ "Rejestr napraw" if TRYB_REJESTR() else "ZAP Panel" }}</small></a>
+  {% if u %}
+  <input type="checkbox" id="menu-przel" class="menu-przel" aria-controls="menu-glowne">
+  <label for="menu-przel" class="menu-przycisk">Menu</label>
+  {%- set sc = sciezka or '' -%}
+  {%- macro rozwin(nazwa, sciezki, licznik=0, opis_licznika='') -%}
+  {%- set biezaca = namespace(t=false) -%}{%- for h in sciezki -%}{%- if (sciezka or '') == h or (sciezka or '').startswith(h ~ '/') -%}{%- set biezaca.t = true -%}{%- endif -%}{%- endfor -%}
+  <details class="rozw{{ ' biezaca' if biezaca.t }}"><summary>{{ nazwa }}{% if licznik %} <span class="licznik" aria-label="{{ licznik }} {{ opis_licznika }}">{{ licznik }}</span>{% endif %}</summary><div class="rozw-l">{{ caller() }}</div></details>
+  {%- endmacro %}
+  <nav class="menu" id="menu-glowne" aria-label="Menu główne">
+    {% set wiele = u.projekty and u.projekty|length > 1 %}
+    {% if u.rola == 'wlasciciel' %}
+    {{ pozycja('/rejestr', 'Rejestr', do_oceny) }}{{ pozycja('/raport-sla', 'Raport SLA') }}
+    {% else %}
+    {% if TRYB_REJESTR() %}
+    {{ pozycja('/rejestr', 'Rejestr', do_oceny) }}
+    {% call rozwin('Raporty', ['/raporty', '/rejestr-czas', '/raport-koncowy', '/raport-sla']) %}{{ pozycja('/raporty', 'Raporty') }}{{ pozycja('/rejestr-czas', 'Czas pracy') }}{{ pozycja('/raport-koncowy', 'Raport końcowy') }}{{ pozycja('/raport-sla', 'Raport SLA') }}{% endcall %}
+    {% else %}
+    {{ pozycja('/', 'Pulpit') }}{{ pozycja('/skan', 'Skan') }}{{ pozycja('/rejestr', 'Rejestr', do_oceny) }}
+    {% call rozwin('Raporty', ['/przebiegi', '/raporty', '/raport-koncowy', '/raport-sla', '/porownanie']) %}{{ pozycja('/przebiegi', 'Przebiegi') }}{{ pozycja('/raporty', 'Raporty') }}{{ pozycja('/raport-koncowy', 'Raport końcowy') }}{{ pozycja('/raport-sla', 'Raport SLA') }}{% endcall %}
+    {% endif %}
+    {% call rozwin('Zgodność', ['/raport-ksc', '/szkolenia', '/lekcje', '/organizacja', '/dostepnosc', '/zasoby']) %}{% if ROLE[u.rola] >= ROLE['operator'] %}{{ pozycja('/zasoby', 'Systemy') }}{% endif %}{% if MODUL('ksc') %}{{ pozycja('/raport-ksc', 'Stan podatności') }}{% endif %}{{ pozycja('/szkolenia', 'Szkolenia') }}{% if MODUL('ksc') %}{{ pozycja('/lekcje', 'Lekcje') }}{% endif %}{% if wiele %}{{ pozycja('/organizacja', 'Wszystkie projekty') }}{% endif %}{% if not TRYB_REJESTR() and MODUL('dostepnosc') %}{{ pozycja('/dostepnosc', 'Dostępność') }}{% endif %}{% endcall %}
+    {% if not TRYB_REJESTR() %}
+    {% call rozwin('Konfiguracja', ['/rozpoznanie', '/zakres', '/autoryzacje', '/harmonogram']) %}{% if MODUL('rozpoznanie') %}{{ pozycja('/rozpoznanie', 'Rozpoznanie') }}{% endif %}{{ pozycja('/zakres', 'Zakres') }}{{ pozycja('/autoryzacje', 'Autoryzacje') }}{{ pozycja('/harmonogram', 'Harmonogram') }}{% endcall %}
+    {% endif %}
+    {% call rozwin('Administracja', ['/wersje', '/kopie', '/projekty', '/uzytkownicy', '/dziennik', '/stan', '/zgloszenia'], nowe_zgloszenia|default(0), 'nowych zgłoszeń') %}{% if not TRYB_REJESTR() %}{{ pozycja('/wersje', 'Wersje ZAP') }}{% endif %}{{ pozycja('/kopie', 'Kopie') }}{% if u.rola == 'administrator' %}{{ pozycja('/projekty', 'Projekty') }}{{ pozycja('/uzytkownicy', 'Użytkownicy') }}{{ pozycja('/dziennik', 'Dziennik') }}{{ pozycja('/stan', 'Stan') }}{% endif %}{{ pozycja('/zgloszenia', 'Zgłoszenia', nowe_zgloszenia|default(0), 'nowych') }}{% endcall %}
+    {% endif %}
+  </nav>
+  <div class="kto">
+    <span>{{ u.nazwa }}</span> <span class="rola">{{ NAZWY_RO[u.rola] }}</span>
+    <a class="pomoc-link" href="/pomoc/{{ temat_pomocy|default('start') }}"{% if (sciezka or "").startswith("/pomoc") %} aria-current="page"{% endif %}><span class="pomoc-znak" aria-hidden="true">?</span>Pomoc<span class="vh"> do tej strony</span></a>
+    <a href="/konto/2fa"{% if (sciezka or "") in ("/konto/2fa", "/haslo") %} aria-current="page"{% endif %}>Konto</a>
+    <form method="post" action="/wyloguj" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Wyloguj</button></form>
+  </div>
+  {% endif %}
+ </div>
+</header>
+{% if u and st is defined %}
+<div class="pasek-stanu" role="region" aria-label="Stan skanera i bieżący projekt">
+  <div class="stan-pigulki" role="status">
+  {% set s = st.skan %}
+  {% if st.blad %}<a class="pigulka blad" href="/skan">Wykonawca niedostępny</a>
+  {% elif s and s.status == 'trwa' and s.obcy %}<span class="pigulka trwa">Skaner zajęty przez inny projekt, wolny najpóźniej {{ lokalny(s.stop_o)[11:] }}</span>
+  {% elif s and s.status == 'trwa' %}<a class="pigulka trwa" href="/skan">Skan trwa: przebieg {{ s.przebieg }} ({{ s.plan }}), stop najpóźniej {{ lokalny(s.stop_o)[11:] }}</a>
+  {% else %}<span class="pigulka wolny">Skaner wolny</span>{% endif %}
+  {% if monitoring %}<a class="pigulka {{ 'blad' if monitoring.get('błąd') else 'uwaga' }}" href="/stan">Monitoring: {% if monitoring.get('błąd') %}{{ monitoring['błąd'] }} {{ 'błąd' if monitoring['błąd'] == 1 else 'błędy' }}{% endif %}{% if monitoring.get('błąd') and monitoring.get('uwaga') %}, {% endif %}{% if monitoring.get('uwaga') %}{{ monitoring['uwaga'] }} {{ 'uwaga' if monitoring['uwaga'] == 1 else 'uwagi' }}{% endif %}</a>{% endif %}
+  {% if do_oceny %}<a class="pigulka neutralny" href="/rejestr?walidacja=do+oceny">{{ do_oceny }} alertów do oceny</a>{% endif %}
+  </div>
+  <div class="projekt-pole">
+    {% if u.projekty and u.projekty|length > 1 %}<form method="post" action="/projekt" class="inline przelacznik"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="wroc_do" value="{{ sciezka }}">
+    <label><span class="etyk">Projekt</span> <select name="projekt">{% for p in u.projekty %}<option value="{{ p.id }}" {{ 'selected' if p.id == u.projekt }}>{{ p.nazwa }}</option>{% endfor %}</select></label> <button class="maly drugi">Przełącz</button></form>
+    {% elif u.projekt_nazwa %}<span class="projekt-nazwa" title="Bieżący projekt">{{ u.projekt_nazwa }}</span>{% endif %}
+  </div>
+</div>
+{% endif %}
+<main id="tresc" tabindex="-1">
+{% if u and u.projekt == -1 and u.rola_globalna and u.rola_globalna != "administrator" %}<p class="ostrzezenie" role="note">Twoje konto nie należy jeszcze do żadnego projektu, więc widzisz pusty panel w trybie podglądu. Poproś administratora o dodanie do projektu.</p>{% endif %}
+{% if u and kreator_aktywny and sciezka != "/start" %}<div class="pasek-kreatora" role="region" aria-label="Kreator pierwszego uruchomienia"><span>Przechodzisz przez kreator pierwszego uruchomienia.</span> <a class="przycisk maly" href="/start">Wróć do kreatora</a></div>{% endif %}
+{% for rodzaj, tekst in komunikaty or [] %}<div class="komunikat {{ rodzaj }}" role="{{ 'alert' if rodzaj == 'blad' else 'status' }}">{{ tekst }}</div>{% endfor %}
+{% block pasek_odswiezania %}{% endblock %}
+{% block tresc %}{% endblock %}
+</main>
+{% if u and (sciezka or '') != '/zgloszenie' %}
+<aside aria-label="Zgłaszanie problemów"><a class="zglos-fab" href="/zgloszenie?strona={{ (sciezka or '/')|urlencode }}{% if kod is defined %}&amp;kod={{ kod }}{% endif %}" target="_blank" rel="noopener"><span class="zglos-znak" aria-hidden="true">!</span><span class="zglos-tekst">Zgłoś problem</span><span class="vh"> (otwiera nową kartę, a ta strona zostaje do zrzutu ekranu)</span></a></aside>
+{% endif %}
+<footer>GapTally ZAP Panel {{ WERSJA }} · czas polski · <span title="OWASP ZAP (Apache 2.0) uruchamiany przez wykonawcę poleceń; panel dostępny tylko przez tunel SSH">ZAP przez wykonawcę, dostęp przez tunel SSH</span> · <a href="{{ ZRODLO }}" rel="noopener">kod źródłowy rdzenia (AGPL-3.0)</a></footer>
+</body>
+</html>

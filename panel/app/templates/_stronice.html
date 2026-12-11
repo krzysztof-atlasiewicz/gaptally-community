@@ -1,0 +1,5 @@
+{% if stronice and stronice.stron > 1 %}<nav class="stronice" aria-label="Stronicowanie">
+{% if stronice.poprzednia %}<a class="przycisk maly drugi" href="{{ stronice.poprzednia }}" rel="prev">← Nowsze</a>{% endif %}
+<span class="drobne">Strona {{ stronice.nr }} z {{ stronice.stron }} ({{ stronice.razem }} pozycji)</span>
+{% if stronice.nastepna %}<a class="przycisk maly drugi" href="{{ stronice.nastepna }}" rel="next">Starsze →</a>{% endif %}
+</nav>{% endif %}

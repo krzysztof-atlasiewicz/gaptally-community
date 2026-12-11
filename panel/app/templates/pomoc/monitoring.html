@@ -1,0 +1,10 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>Strona <a href="/stan">Stan</a> (administrator) zbiera kontrole instalacji: wykonawca poleceń, silnik kontenerów, miejsce na dane i na obrazy, obraz ZAP, pamięć serwera, kopia zapasowa, przebiegi skanu, praca w tle (kolejka i harmonogram), powiadomienia i integracje, SSO oraz baza panelu. Każda kontrola ma stan ok, uwaga albo błąd oraz czas od ostatniej zmiany.</p>
+<h2>Alarmy</h2>
+<p>Panel sprawdza stan w tle co kilka minut. Przy zmianie stanu wysyła e-mail do administratorów z powiadomieniami i komunikat do webhooków z zdarzeniem „alarmy monitoringu”. Pigułka „Monitoring” na pasku stanu pokazuje bieżące uwagi i błędy.</p>
+<h2>Gdy zatrzyma się cały panel</h2>
+<p>Monitoring działa w panelu, więc nie zaalarmuje o jego własnej awarii. Do tego służy zewnętrzna kontrola adresu <code>/zdrowie</code> albo Prometheus z <code>/metryki</code> (z tokenem <code>GTZ_METRYKI_TOKEN</code>).</p>
+<h2>Dziennik zdarzeń</h2>
+<p>Strona <a href="/dziennik">Dziennik</a> zawiera każde logowanie, odmowę dostępu, zmianę zakresu, autoryzacji, start i stop skanu, eksport, kopie i zgłoszenia – z kontem, adresem IP i szczegółami. Odtworzenie z kopii nie usuwa wpisów dziennika.</p>
+{% endblock %}

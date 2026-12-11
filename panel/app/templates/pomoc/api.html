@@ -1,0 +1,18 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>API pozwala uruchomić skan z potoku CI/CD (GitHub Actions, GitLab CI, Jenkins) po wdrożeniu aplikacji na środowisko testowe i zatrzymać potok, gdy skan znajdzie alerty od wybranego progu ryzyka w górę.</p>
+<h2>Token projektu</h2>
+<p>Administrator tworzy token na stronie projektu, w sekcji <strong>Tokeny API</strong>. Wybiera zakres: tylko odczyt, odczyt i skan pasywny albo odczyt i skan aktywny. Ustala też ważność, najwyżej 365 dni. Pełny token widać tylko raz, zaraz po utworzeniu: skopiuj go do sekretów potoku. Panel przechowuje wyłącznie skrót tokenu. Token działa tylko w swoim projekcie. Przestaje działać po wygaśnięciu, po unieważnieniu i po archiwizacji projektu.</p>
+<h2>Te same zasady co w panelu</h2>
+<ul>
+<li>Skan startuje tylko na celu z projektu tokenu i tylko w oknie ważnej autoryzacji tego projektu.</li>
+<li>Skan aktywny wymaga tokenu z zakresem „aktywny”, autoryzacji aktywnej i jawnego potwierdzenia w wywołaniu.</li>
+<li>Gdy trwa inny przebieg, API odpowiada błędem. Potok nie czeka w kolejce.</li>
+<li>Każde wywołanie i każda odmowa trafiają do dziennika zdarzeń jako <code>api:&lt;nazwa tokenu&gt;</code>.</li>
+</ul>
+<h2>Bramka w potoku</h2>
+<p>Klient <code>tools/api/gaptally_ci.py</code> uruchamia przebieg, czeka na jego koniec, zapisuje raport JSON i kończy się kodem 0, gdy przebieg jest udany i nie ma alertów od progu w górę. Kod 1 oznacza alerty od progu w górę, kod 2 przebieg nieudany albo przerwany, kod 3 błąd. Przebieg nieudany nigdy nie przechodzi bramki, bo brak alertów nie oznacza wtedy braku podatności.</p>
+<h2>Raporty innych skanerów z potoku</h2>
+<p>Klient <code>tools/api/gaptally_raport.py</code> wysyła raport z CI (ZAP, SARIF z Semgrepa, Trivy albo CodeQL, Nuclei, Burp) do rejestru projektu tokenu i sprawdza bramkę progu. Wystąpienia, które zespół oznaczył w rejestrze jako fałszywy alarm, zaakceptowane ryzyko albo odroczone z terminem w przyszłości, nie zatrzymują potoku. Ten sam plik wysłany drugi raz nie tworzy kopii. Wystarczy token o zakresie „pasywny”, także w trybie Rejestr. Przykłady dla GitHub Actions i GitLab CI są w <code>tools/api/przyklady</code>.</p>
+<div class="uwaga-ramka">Panel słucha tylko na serwerze skanującym. Potok musi działać na tym serwerze (runner self-hosted albo typu shell) albo łączyć się przez tunel lub proxy z TLS. Pełny opis wywołań: <code>docs/api.md</code>.</div>
+{% endblock %}

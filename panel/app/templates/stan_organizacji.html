@@ -1,0 +1,27 @@
+{% extends "baza.html" %}{% block tytul %}Wszystkie projekty{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Stan napraw we wszystkich projektach</h1>
+<p class="opis">Zestawienie projektów, do których masz dostęp, od najpilniejszego: najpierw wysokie po terminie, potem wysokie otwarte i pozostałe po terminie. Liczby pochodzą z tego samego źródła co raport „Stan obsługi podatności” każdego projektu. Fałszywe alarmy nie są liczone do otwartych.</p></div>
+<div class="przyciski"><a class="przycisk drugi" href="/organizacja.csv?od={{ z.od }}&amp;do={{ z.do }}">Pobierz CSV</a></div></div>
+
+<form method="get" action="/organizacja" class="wiersz karta">
+<label>Od <input type="date" name="od" value="{{ z.od }}"></label>
+<label>Do <input type="date" name="do" value="{{ z.do }}"></label>
+<button class="drugi">Pokaż okres</button>
+<span class="drobne">Okres dotyczy kolumn „wykryte”, „zamknięte” i mediany; stan otwartych jest bieżący.</span>
+</form>
+
+<section class="karta" aria-labelledby="org-lista">
+<h2 id="org-lista">Projekty ({{ z.projekty|length }})</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Projekt</th><th scope="col">Otwarte</th><th scope="col">Wysokie</th><th scope="col">Średnie</th><th scope="col">Po terminie</th><th scope="col">Odroczone po terminie</th><th scope="col">Wykryte / zamknięte w okresie</th><th scope="col">Mediana dni</th><th scope="col">Braki w dokumentacji</th><th scope="col">Otwarte, ostatnie 6 mies.</th><th scope="col"><span class="vh">Akcja</span></th></tr></thead><tbody>
+{% for w in z.projekty %}<tr>
+<th scope="row">{{ w.nazwa }}{% if w.klient %}<br><span class="drobne">{{ w.klient }}</span>{% endif %}</th>
+<td>{{ w.otwarte }}</td><td>{% if w.wysokie %}<strong>{{ w.wysokie }}</strong>{% else %}0{% endif %}</td><td>{{ w.srednie }}</td>
+<td>{% if w.po_terminie %}<strong>{{ w.po_terminie }}</strong>{% else %}0{% endif %}</td><td>{{ w.odroczone_po_terminie }}</td>
+<td>{{ w.wykryte }} / {{ w.zamkniete }}</td><td>{{ w.mediana_dni if w.mediana_dni is not none else '—' }}</td><td>{{ w.braki }}</td>
+<td class="drobne" title="{{ z.miesiace|join(', ') }}">{{ w.trend|join(' → ') }}</td>
+<td>{% if w.id != u.projekt %}<form method="post" action="/projekt" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="projekt" value="{{ w.id }}"><input type="hidden" name="wroc_do" value="{{ '/raport-ksc' if MODUL('ksc') else '/rejestr' }}"><button class="drugi">{{ 'Otwórz raport' if MODUL('ksc') else 'Otwórz rejestr' }}</button></form>{% else %}<a href="{{ '/raport-ksc' if MODUL('ksc') else '/rejestr' }}">{{ 'Raport' if MODUL('ksc') else 'Rejestr' }}</a>{% endif %}</td>
+</tr>{% endfor %}
+</tbody><tfoot><tr><th scope="row">Razem</th><td>{{ z.suma.otwarte }}</td><td>{{ z.suma.wysokie }}</td><td>{{ z.suma.srednie }}</td><td>{{ z.suma.po_terminie }}</td><td>{{ z.suma.odroczone_po_terminie }}</td><td>{{ z.suma.wykryte }} / {{ z.suma.zamkniete }}</td><td></td><td>{{ z.suma.braki }}</td><td></td><td></td></tr></tfoot></table></div>
+</section>
+{% endblock %}

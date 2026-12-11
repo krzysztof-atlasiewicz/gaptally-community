@@ -1,0 +1,74 @@
+---
+# ZAP Automation Framework – przebieg AKTYWNY (crawler + analiza pasywna + skan aktywny)
+# Szablon GapTally ZAP Panel 0.1 (na bazie planu 1.0). Sekcję env generuje panel – nie edytować ręcznie.
+# Zawiera wyłącznie standardowe zadania ZAP; nie zawiera zadań "script" ani własnego kodu.
+#
+# URUCHAMIAĆ WYŁĄCZNIE po pisemnej akceptacji skanu aktywnego przez właściciela celu
+# i w oknie wpisanym w autoryzacji. Skan aktywny wysyła testowe ładunki (np. XSS, SQL Injection).
+#
+# ZAKRES: sekcja env.contexts musi być IDENTYCZNA jak w plan-pasywny.yaml i zgodna z autoryzacją.
+# CZAS: łączny limit zadań = spider 10 + spiderAjax 10 + passiveScan-wait 5 + activeScan 60
+#       + passiveScan-wait 5 = 90 min (plus ok. 1–2 min startu i raportów).
+# OBCIĄŻENIE: 2 wątki na host i 100 ms przerwy między żądaniami skanu aktywnego.
+#       To nie jest globalny limit żądań/s całego ZAP (crawlery mają własne ustawienia).
+{{ENV}}
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+      enableTags: false
+  - type: spider
+    parameters:
+      context: "zakres"
+      maxDuration: 10
+      maxDepth: 5
+  - type: spiderAjax
+    parameters:
+      context: "zakres"
+      maxDuration: 10
+      maxCrawlDepth: 5
+      numberOfBrowsers: 1
+      browserId: "firefox-headless"
+      inScopeOnly: true
+      scopeCheck: "Strict"
+      logoutAvoidance: true
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: activeScan
+    parameters:
+      context: "zakres"
+      maxRuleDurationInMins: 5
+      maxScanDurationInMins: 60
+      threadPerHost: 2
+      delayInMs: 100
+      handleAntiCSRFTokens: true
+    # policyDefinition jest na poziomie zadania (obok parameters), nie wewnątrz parameters –
+    # w przeciwnym razie ZAP go pomija ("Unrecognised parameter", próba G2 7.12.2026).
+    policyDefinition:
+      rules:
+        # Wyłączone reguły, które w próbie L3 wysyłały żądania do katalogu głównego hosta
+        # niezależnie od ścieżki w zakresie: 90034 (metadane chmury), 40028 (ELMAH), 100043 (pliki OpenAPI/Swagger).
+        - id: 90034
+          threshold: "off"
+        - id: 40028
+          threshold: "off"
+        - id: 100043
+          threshold: "off"
+        # Reguła 6 (Path Traversal) pozostaje włączona; w próbie L3b wysłała 4 żądania /WEB-INF/*
+        # w katalogu głównym hosta. Jeżeli autoryzacja obejmuje tylko podścieżkę i właściciel celu nie akceptuje
+        # takich żądań – dopisać tu id: 6 z threshold "off" (kosztem wykrywania Path Traversal).
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "/zap/wrk/raporty"
+      reportFile: "{{yyyy-MM-dd-HHmmss}}-aktywny"
+      reportTitle: "ZAP – przebieg aktywny (GapTally)"
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "/zap/wrk/raporty"
+      reportFile: "{{yyyy-MM-dd-HHmmss}}-aktywny"

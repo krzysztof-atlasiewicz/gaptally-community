@@ -1,0 +1,19 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>Panel celowo blokuje działania, które mogłyby wyjść poza zgodę klienta. Każda blokada ma powód widoczny obok przycisku. Najczęstsze:</p>
+<dl>
+<dt>„Start zablokowany: brak ważnej autoryzacji dla tego celu”</dt><dd>Nie ma autoryzacji obejmującej ten cel. Administrator wpisuje ją na stronie <a href="/autoryzacje">Autoryzacje</a>.</dd>
+<dt>„okno jeszcze się nie zaczęło” / „okno już się skończyło”</dt><dd>Autoryzacja istnieje, ale nie w tej chwili. Poczekaj na początek okna albo zaplanuj start w kolejce.</dd>
+<dt>„za późno na start: najpóźniejszy start …”</dt><dd>Przebieg nie zdążyłby skończyć się w oknie (maksymalny czas planu plus 15 minut zapasu). Wybierz profil Szybki albo autoryzację z dłuższym oknem.</dd>
+<dt>„autoryzacja nie obejmuje skanu aktywnego”</dt><dd>Autoryzacja jest w trybie pasywnym. Skan aktywny wymaga osobnej, pisemnej zgody i autoryzacji w trybie aktywnym.</dd>
+<dt>„zakres planu wykracza poza cel autoryzacji”</dt><dd>Prefiks zakresu jest szerszy niż cel w autoryzacji. Zawęź zakres albo poproś o autoryzację na szerszy cel.</dd>
+<dt>„Skaner zajęty przez inny projekt”</dt><dd>Naraz trwa jeden skan na całej instalacji. Pasek stanu pokazuje, kiedy najpóźniej się zwolni; możesz dodać start do kolejki.</dd>
+<dt>„Wykonawca niedostępny”</dt><dd>Panel nie łączy się z usługą na serwerze, która uruchamia ZAP. Zgłoś to administratorowi; szczegóły są na stronie <a href="/stan">Stan</a>.</dd>
+<dt>Odmowa wykonawcy (cel spoza listy, plan niezgodny)</dt><dd>Wykonawca sprawdza plan niezależnie od panelu. Cel musi być na liście <code>dozwolone_cele</code> na serwerze – zobacz <a href="/pomoc/zakres#dozwolone">Lista dozwolonych celów</a>.</dd>
+<dt>„brak danych logowania na serwerze”</dt><dd>Zakres ma włączone logowanie, a na serwerze nie ma poświadczeń dla tego celu. Wpisuje je administrator serwera.</dd>
+<dt>„Brak uprawnień (wymagana rola: …)”</dt><dd>Twoja rola w bieżącym projekcie na to nie pozwala. Zobacz <a href="/pomoc/role">Role i projekty</a>.</dd>
+<dt>„Trwa skan: zakresu nie można zmienić”</dt><dd>Zakres jest zamrożony do końca przebiegu, żeby plan na dysku odpowiadał temu, co skanuje ZAP.</dd>
+<dt>„Nieprawidłowy token formularza”</dt><dd>Strona była otwarta długo albo w innej sesji. Odśwież ją i wyślij formularz ponownie.</dd>
+</dl>
+<p>Nie ma tu Twojego komunikatu? Kliknij <strong>Zgłoś problem</strong> – formularz dołączy adres strony i dane diagnostyczne.</p>
+{% endblock %}

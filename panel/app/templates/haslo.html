@@ -1,0 +1,19 @@
+{% extends "baza.html" %}{% block tytul %}Zmiana hasła{% endblock %}
+{% block tresc %}
+<section class="karta waska">
+<h1>Zmiana hasła</h1>
+{% if tylko_sso %}<p>To konto loguje się przez SSO i nie ma hasła w panelu. Hasło zmienisz u dostawcy tożsamości.</p>
+<p><a class="przycisk drugi" href="/konto/2fa">Wróć do konta</a></p>
+{% else %}
+{% if wymuszona %}<p class="ostrzezenie">Przed dalszą pracą ustaw własne hasło.</p>{% endif %}
+<form method="post" action="/haslo" class="pion">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Obecne hasło <input type="password" name="obecne" autocomplete="current-password" required></label>
+  <label>Nowe hasło <input type="password" name="nowe" autocomplete="new-password" required minlength="12" aria-describedby="haslo-zasady"></label>
+  <label>Powtórz nowe hasło <input type="password" name="powtorz" autocomplete="new-password" required minlength="12"></label>
+  <p id="haslo-zasady" class="drobne">Co najmniej 12 znaków z 3 grup (małe litery, wielkie litery, cyfry, znaki specjalne), bez loginu.</p>
+  <button>Zmień hasło</button>
+</form>
+{% endif %}
+</section>
+{% endblock %}

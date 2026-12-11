@@ -1,0 +1,14 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<h2>Role</h2>
+<dl>
+<dt>Administrator</dt><dd>Wszystko, co operator, oraz autoryzacje, projekty, użytkownicy, dziennik zdarzeń, stan instalacji i obsługa zgłoszeń. Widzi wszystkie projekty.</dd>
+<dt>Operator</dt><dd>Zakres, uruchamianie i zatrzymywanie skanów, kolejka, harmonogram, rejestr (ocena, status, retest), wersje ZAP i kopie – w projektach, do których należy.</dd>
+<dt>Podgląd</dt><dd>Tylko odczyt: pulpit, przebiegi, raporty, rejestr, autoryzacje. Dobre dla kierownika projektu albo klienta.</dd>
+</dl>
+<h2>Projekty</h2>
+<p>Projekt to osobny klient albo umowa. Cele, autoryzacje, przebiegi, raporty i rejestr należą do projektu. Rola operatora lub podglądu jest nadawana <strong>w projekcie</strong>, więc ta sama osoba może być operatorem u jednego klienta i mieć podgląd u drugiego. Bieżący projekt przełączasz na pasku pod nagłówkiem.</p>
+<p>Prefiksy adresów projektu ograniczają, jakie cele i autoryzacje można w nim wpisać. Dziennik zdarzeń, wersje ZAP, kopie i lista dozwolonych celów wykonawcy są wspólne dla całej instalacji.</p>
+<h2>Nowa osoba</h2>
+<ol><li>Administrator zakłada konto na stronie <a href="/uzytkownicy">Użytkownicy</a> (albo osoba loguje się przez SSO).</li><li>Dodaje je do projektu z rolą operatora lub podglądu na stronie projektu.</li><li>Przy pierwszym logowaniu hasłem panel wymusza zmianę hasła i, zależnie od polityki, konfigurację drugiego składnika.</li></ol>
+{% endblock %}

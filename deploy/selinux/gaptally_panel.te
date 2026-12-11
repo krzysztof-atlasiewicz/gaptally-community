@@ -1,0 +1,13 @@
+# GapTally ZAP Panel – kontener panelu (container_t) łączy się z gniazdem wykonawcy poleceń, który działa jako
+# usługa systemowa (unconfined_service_t). Reguła dotyczy tylko gniazd Unix; do pliku gniazda kontener dociera
+# wyłącznie, gdy plik ma etykietę container_file_t (katalog /opt/gaptally-zap/run zamontowany z :z).
+# Instalacja: sudo GTZ_SELINUX_MODUL=1 ./deploy/gaptally instaluj   Usunięcie: sudo semodule -r gaptally_panel
+module gaptally_panel 1.0;
+
+require {
+    type container_t;
+    type unconfined_service_t;
+    class unix_stream_socket connectto;
+}
+
+allow container_t unconfined_service_t:unix_stream_socket connectto;

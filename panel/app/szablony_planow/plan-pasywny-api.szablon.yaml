@@ -1,0 +1,38 @@
+---
+# ZAP Automation Framework – przebieg PASYWNY (import OpenAPI + analiza pasywna, bez ataków) – PROFIL API
+# Szablon GapTally ZAP Panel 0.1 (na bazie planu 1.0). Sekcję env generuje panel – nie edytować ręcznie.
+# Zawiera wyłącznie standardowe zadania ZAP; nie zawiera zadań "script" ani własnego kodu.
+#
+# UWAGA (API): import wywołuje operacje z definicji, także POST/PUT/DELETE, jeżeli ich ścieżki nie są wyłączone.
+# ZAKRES: jedyne miejsce zakresu to sekcja env.contexts. Musi być identyczna w obu planach
+# i zgodna z autoryzacją zarejestrowaną w panelu.
+# UWAGA: przebieg pasywny generuje ruch do celu (crawler i przeglądarka headless wykonują żądania).
+#
+# CZAS: import OpenAPI (zwykle < 1 min) + passiveScan-wait 5 = ok. 6 min (plus start i raporty).
+# (plus ok. 1–2 min startu i raportów). Zmiana limitów = zmiana planu (wpis w rejestrze, arkusz "Przebiegi").
+{{ENV}}
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+      enableTags: false
+  - type: openapi
+    parameters:
+      apiUrl: '{{API_URL}}'
+      # żądania z definicji idą na host celu; ścieżki poza zakresem i wyłączone pomija kontekst
+      targetUrl: '{{CEL_HOST}}'
+      context: "zakres"
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: "traditional-html"
+      reportDir: "/zap/wrk/raporty"
+      reportFile: "{{yyyy-MM-dd-HHmmss}}-pasywny"
+      reportTitle: "ZAP – przebieg pasywny, profil API (GapTally)"
+  - type: report
+    parameters:
+      template: "traditional-json"
+      reportDir: "/zap/wrk/raporty"
+      reportFile: "{{yyyy-MM-dd-HHmmss}}-pasywny"

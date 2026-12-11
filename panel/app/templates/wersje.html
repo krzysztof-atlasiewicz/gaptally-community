@@ -1,0 +1,54 @@
+{% extends "baza.html" %}{% block tytul %}Wersje ZAP{% endblock %}
+{% block odswiez %}{% if akt.status == 'trwa' and not wstrzymane %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}{% block pasek_odswiezania %}{% if akt.status == 'trwa' %}{% set co = 10 %}{% include "_odswiezanie.html" %}{% endif %}{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Wersje ZAP</h1><p class="opis">Aktualizacja w trzech krokach (pobierz, przebieg kontrolny, przełącz) i powrót do poprzedniej wersji jednym poleceniem.</p></div></div>
+{% include "_stan_skanu.html" %}
+<div class="siatka-2">
+{% if u.rola == 'administrator' %}
+<section class="karta">
+<h2>Aktualizacja</h2>
+<ol class="kroki">
+<li><strong>Pobierz</strong> <code>{{ st.obraz_zrodlo or "ghcr.io/zaproxy/zaproxy:stable" }}</code> <span class="drobne">(1–2 GB, sprawdź wolne miejsce)</span>
+<form method="post" action="/wersje/pobierz"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly" {{ 'disabled' if akt.status == 'trwa' }}>Pobierz</button></form>
+{% if akt %}<p class="drobne">Stan: {{ akt.status }}{% if akt.digest %} · digest <code>{{ akt.digest[:23] }}…</code> · {{ 'NOWA wersja' if akt.nowa_wersja else 'taka sama jak bieżąca – brak aktualizacji' }}{% endif %}{% if akt.blad %} · błąd: {{ akt.blad }}{% endif %}</p>{% endif %}</li>
+<li><strong>Przebieg kontrolny</strong> nowej wersji (plan pasywny, w oknie autoryzacji).
+{% if akt.nowa_wersja %}
+<form method="post" action="/wersje/kontrolny" class="wiersz"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Autoryzacja <select name="autoryzacja">{% for a, zgoda, powod, stop in autoryzacje %}{% if zgoda %}<option value="{{ a.id }}">#{{ a.id }}</option>{% endif %}{% endfor %}</select></label>
+<button class="maly">Uruchom przebieg kontrolny</button></form>
+{% if kontrolny %}<p class="drobne">Ostatni: <a href="/przebiegi/{{ kontrolny.id }}">przebieg {{ kontrolny.id }}</a> – {{ etykieta_oceny(kontrolny.ocena or kontrolny.status) }}</p>{% endif %}
+{% else %}<p class="drobne">Dostępny po pobraniu nowej wersji.</p>{% endif %}</li>
+<li><strong>Przełącz</strong>: bieżąca staje się poprzednią, nowa bieżącą. Tylko po poprawnym przebiegu kontrolnym.
+{% if kontrolny and kontrolny.ocena in ('zakonczony','zakonczony_ostrzezenia') %}
+<details class="potwierdz"><summary class="przycisk maly">Przełącz…</summary><div class="potwierdz-pole"><p>Przełączyć ZAP na nową wersję? Obecna wersja stanie się „poprzednią” (możliwy powrót).</p>
+<form method="post" action="/wersje/przelacz"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly">Tak, przełącz</button></form></div></details>
+{% else %}<form method="post" action="/wersje/przelacz"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly" disabled>Przełącz</button></form>{% endif %}</li>
+</ol>
+<h2>Powrót</h2>
+{% if st.obrazy.poprzedni and st.obrazy.poprzedni != st.obrazy.biezacy %}
+<details class="potwierdz"><summary class="przycisk niebezp-obrys">Wróć do poprzedniej wersji…</summary><div class="potwierdz-pole"><p>Przywrócić poprzedni obraz ZAP jako bieżący? Kolejne skany użyją starszej wersji.</p>
+<form method="post" action="/wersje/powrot"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="niebezp">Tak, wróć do poprzedniej</button></form></div></details>
+{% else %}<p><button disabled aria-describedby="p-powrot">Wróć do poprzedniej wersji</button></p><p id="p-powrot" class="drobne">Brak innej poprzedniej wersji niż bieżąca.</p>{% endif %}
+<p class="drobne">Nie wykonuj kolejnej aktualizacji przed potwierdzeniem bieżącej, bo etykieta „poprzedni” zostałaby nadpisana.</p>
+</section>
+{% endif %}
+<section class="karta">
+<h2>Obrazy</h2>
+<table class="kv">
+<tr role="row"><th>gaptally-zap:biezacy</th><td><code>{{ st.obrazy.biezacy or '—' }}</code></td></tr>
+<tr role="row"><th>gaptally-zap:poprzedni</th><td><code>{{ st.obrazy.poprzedni or '—' }}</code></td></tr>
+</table>
+{% if ROLE[u.rola] >= ROLE['operator'] %}
+<form method="post" action="/wersje/sprawdz" class="wiersz"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Obraz <select name="obraz"><option value="biezacy">bieżący</option>{% if st.obrazy.poprzedni %}<option value="poprzedni">poprzedni</option>{% endif %}</select></label>
+<button class="maly drugi">Sprawdź wersję ZAP (ok. 30 s)</button></form>
+{% endif %}
+</section>
+</div>
+<section class="karta">
+<h2>Dziennik wersji</h2>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Czas</th><th role="columnheader" scope="col">Zdarzenie</th><th role="columnheader" scope="col">Bieżący</th><th role="columnheader" scope="col">Poprzedni</th><th role="columnheader" scope="col">Wersja ZAP</th><th role="columnheader" scope="col">Kontrolny</th><th role="columnheader" scope="col">Uwagi</th><th role="columnheader" scope="col">Wykonał</th></tr></thead><tbody role="rowgroup">
+{% for h in hist %}<tr role="row"><td role="cell" data-l="Czas">{{ lokalny(h.czas) }}</td><td role="cell" data-l="Zdarzenie">{{ h.zdarzenie }}</td><td role="cell" data-l="Bieżący"><code>{{ (h.biezacy or '')[7:19] }}</code></td><td role="cell" data-l="Poprzedni"><code>{{ (h.poprzedni or '')[7:19] }}</code></td><td role="cell" data-l="Wersja ZAP">{{ h.wersja_zap or '' }}</td><td role="cell" data-l="Kontrolny">{{ h.przebieg_kontrolny or '' }}</td><td role="cell" data-l="Uwagi" class="drobne">{{ h.uwagi or '' }}</td><td role="cell" data-l="Wykonał">{{ h.wykonal }}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="8" class="pusto">Brak wpisów.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

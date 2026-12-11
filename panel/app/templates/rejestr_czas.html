@@ -1,0 +1,22 @@
+{% extends "baza.html" %}{% block tytul %}Czas pracy nad rejestrem{% endblock %}
+{% block tresc %}
+<p class="drobne"><a href="/rejestr">← Rejestr</a></p>
+<div class="naglowek"><div><h1>Czas pracy i zamknięcia</h1>
+<p class="opis">Minuty pracy wpisane przy pozycjach i czas od wykrycia do zamknięcia (naprawiona, zaakceptowana albo zamknięta). Fałszywe alarmy są pominięte. Zestawienie służy do porównania z dotychczasowym sposobem pracy, np. arkuszem: ten sam zakres pozycji, ten sam zespół.</p></div></div>
+<div class="kafle">
+<div class="kafel"><span class="drobne">Pozycje</span><strong>{{ z.pozycje }}</strong><span class="drobne">zamknięte: {{ z.zamkniete }}</span></div>
+<div class="kafel"><span class="drobne">Czas pracy łącznie</span><strong>{{ (z.minuty / 60)|round(1) }} h</strong><span class="drobne">{{ z.minuty }} min</span></div>
+<div class="kafel"><span class="drobne">Średnio na zamkniętą pozycję</span><strong>{% if z.srednio_min is not none %}{{ z.srednio_min }} min{% else %}—{% endif %}</strong><span class="drobne">z wpisanym czasem: {{ z.z_czasem }}</span></div>
+<div class="kafel"><span class="drobne">Mediana do zamknięcia</span><strong>{% if z.mediana_dni is not none %}{{ z.mediana_dni }} dni{% else %}—{% endif %}</strong><span class="drobne">od wykrycia</span></div>
+<div class="kafel"><span class="drobne">Po terminie</span><strong>{{ z.po_terminie }}</strong><span class="drobne"><a href="/rejestr?po_terminie=1">pokaż</a></span></div>
+<div class="kafel"><span class="drobne">Zamknięte bez dowodu</span><strong>{{ z.bez_dowodu|length }}</strong><span class="drobne">sprzed wersji 1.1</span></div>
+</div>
+<section class="karta"><h2>Według odpowiedzialnych</h2>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Odpowiedzialny</th><th role="columnheader" scope="col">Pozycje</th><th role="columnheader" scope="col">Zamknięte</th><th role="columnheader" scope="col">Czas pracy</th></tr></thead><tbody role="rowgroup">
+{% for nazwa, o in z.osoby %}<tr role="row"><td role="cell" data-l="Odpowiedzialny">{{ nazwa }}</td><td role="cell" data-l="Pozycje">{{ o.pozycje }}</td><td role="cell" data-l="Zamknięte">{{ o.zamkniete }}</td><td role="cell" data-l="Czas pracy">{{ o.minuty }} min</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="4" class="pusto">Brak pozycji w rejestrze.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="karta"><h2>Pozycje z czasem pracy albo zamknięte</h2>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Nr</th><th role="columnheader" scope="col">Alert</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Czas pracy</th><th role="columnheader" scope="col">Do zamknięcia</th><th role="columnheader" scope="col">Dowód</th></tr></thead><tbody role="rowgroup">
+{% for r in z.lista %}<tr role="row"><td role="cell" data-l="Nr"><a href="/rejestr/{{ r.id }}">{{ r.id }}</a></td><td role="cell" data-l="Alert"><span class="ryz {{ r.ryzyko }}">{{ r.ryzyko }}</span> {{ r.nazwa }}</td><td role="cell" data-l="Status">{{ r.status }}</td><td role="cell" data-l="Czas pracy">{{ r.czas_min }} min</td><td role="cell" data-l="Do zamknięcia">{% if r.dni is not none %}{{ r.dni|round(1) }} dni{% else %}—{% endif %}</td><td role="cell" data-l="Dowód">{% if r.bez_dowodu %}<span class="znak zle">brak</span>{% elif r.dowod_naprawy or r.dowod_plik %}<span class="znak ok">jest</span>{% else %}—{% endif %}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="6" class="pusto">Jeszcze nikt nie wpisał czasu pracy ani nie zamknął pozycji.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

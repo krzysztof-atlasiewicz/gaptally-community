@@ -1,0 +1,20 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>Moduły działające poza panelem (np. spis powierzchni serwisu albo audyt dostępności WCAG) oddają wyniki w paczce ZIP w formacie <code>gaptally-import/1</code>. Panel nie uruchamia ich kodu. Przyjmuje tylko wyniki, sprawdza je i dopisuje ustalenia do rejestru projektu.</p>
+<h2>Co jest w paczce</h2>
+<ul>
+<li><code>manifest.json</code>: wersja kontraktu, moduł i jego wersja, czas utworzenia, projekt (numer i nazwa) oraz lista plików z rodzajem, rozmiarem i sumą SHA-256.</li>
+<li>Pliki rodzaju <strong>ustalenia</strong>: JSON z listą ustaleń. Każde ma identyfikator, regułę, tytuł, ryzyko, adres, opcjonalnie fakt (co zaobserwowano), wniosek, zalecenie, dowód i decyzję człowieka.</li>
+<li>Pliki rodzaju <strong>spis</strong> i <strong>dowod</strong>: dane pomocnicze. Panel sprawdza ich sumy i przechowuje je razem z paczką.</li>
+</ul>
+<h2>Co panel sprawdza</h2>
+<ul>
+<li>Suma SHA-256 i rozmiar każdego pliku muszą się zgadzać z manifestem. Zmieniony plik odrzuca całą paczkę.</li>
+<li>Paczka musi być przeznaczona dla projektu, do którego ją importujesz (numer i nazwa projektu). Paczki innego projektu nie da się wczytać.</li>
+<li>Adres każdego ustalenia musi mieścić się w adresach projektu i nie może należeć do innego projektu.</li>
+<li>W paczce nie może być plików spoza manifestu. Tej samej paczki nie zaimportujesz dwa razy.</li>
+</ul>
+<h2>Co trafia do rejestru</h2>
+<p>Ustalenie bez decyzji człowieka wchodzi z walidacją „do oceny”. Decyzja „potwierdzone” daje walidację „potwierdzona”, a „odrzucone” daje „fałszywy alarm”, z opisem decyzji w uwagach. Fakt i wniosek zostają rozdzielone w opisie pozycji. Źródło pozycji to nazwa modułu i reguła, np. <code>harvester:naglowki-bezpieczenstwa</code>.</p>
+<p>Import wykonuje operator na stronie <a href="/rejestr#import">Rejestr</a> albo potok przez <code>POST /api/v1/importy</code> z tokenem o zakresie co najmniej „pasywny”. Każdy import i każda odmowa trafiają do dziennika zdarzeń. Pełny opis formatu jest w pliku <code>docs/kontrakt-importu.md</code> w paczce instalacyjnej.</p>
+{% endblock %}

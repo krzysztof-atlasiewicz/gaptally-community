@@ -1,0 +1,47 @@
+# GapTally ZAP Panel – CI: budowa obrazu, testy automatyczne, analiza statyczna.
+# Uruchamiane przy każdym pushu i pull requeście. Czerwony wynik blokuje scalenie (ochrona gałęzi main).
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  testy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Budowa obrazu panelu
+        run: docker build -t gaptally-panel:ci -f panel/Dockerfile .
+      - name: Testy automatyczne
+        run: docker run --rm -u 0 gaptally-panel:ci sh -c "pip install -q pytest==8.3.4 httpx==0.28.1 && python -m pytest -q tests"
+      - name: Analiza statyczna (bandit)
+        run: |
+          pip install -q bandit==1.8.0
+          bandit -q -r panel/app wykonawca -x panel/tests -ll
+      - name: Składnia skryptów powłoki
+        run: |
+          sudo apt-get install -y -q shellcheck >/dev/null
+          shellcheck -S error deploy/*.sh deploy/gaptally tools/*.sh
+      - name: SBOM (CycloneDX)
+        run: tools/sbom.sh gaptally-panel:ci sbom/gaptally-panel.cdx.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: sbom/gaptally-panel.cdx.json
+  przegladarka:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Zależności i Chromium
+        run: |
+          pip install -q -r panel/requirements.txt pytest==8.3.4 playwright==1.65.3
+          python -m playwright install --with-deps chromium
+      - name: Formularz zgłoszenia w przeglądarce
+        working-directory: panel
+        run: PYTHONPATH=. python -m pytest -q tests/przegladarka

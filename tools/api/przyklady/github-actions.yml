@@ -1,0 +1,28 @@
+# Skan pasywny GapTally ZAP po wdrożeniu na środowisko testowe.
+# Panel słucha tylko na localhost serwera skanującego, więc zadanie działa na runnerze self-hosted
+# na tym serwerze (albo z tunelem do panelu). Sekrety repozytorium: GAPTALLY_URL, GAPTALLY_TOKEN.
+name: skan-gaptally
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["wdrozenie-test"]
+    types: [completed]
+jobs:
+  skan:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: [self-hosted, gaptally]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - name: Skan GapTally ZAP z bramką na ryzyku wysokim
+        env:
+          GAPTALLY_URL: ${{ secrets.GAPTALLY_URL }}
+          GAPTALLY_TOKEN: ${{ secrets.GAPTALLY_TOKEN }}
+        run: python3 tools/api/gaptally_ci.py --cel sklep --plan pasywny --prog wysokie --raport zap.json
+      - name: Raport JSON jako artefakt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: raport-zap
+          path: zap.json
+          if-no-files-found: ignore

@@ -1,0 +1,23 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>Przycisk <strong>Zgłoś problem</strong> jest w prawym dolnym rogu każdej strony. Zgłoszenie trafia do administratora tego panelu, który może je rozwiązać sam albo przekazać do wsparcia GapTally jako paczkę ZIP.</p>
+<h2>Jak zgłosić</h2>
+<ol>
+<li>Na stronie z problemem kliknij <strong>Zgłoś problem</strong>. Formularz otworzy się w <strong>nowej karcie</strong>, a strona z problemem zostanie otwarta.</li>
+<li>Wybierz rodzaj (błąd, pytanie, propozycja), wpisz tytuł i opis: co robiłeś, czego oczekiwałeś, co się stało.</li>
+<li>Dołącz <strong>zrzut ekranu</strong> (sposoby niżej) i ewentualnie do 5 innych plików, np. log, raport JSON, PDF.</li>
+<li>Zostaw zaznaczone „Dołącz dane diagnostyczne” – przed wysłaniem widzisz dokładnie, co zostanie dołączone.</li>
+</ol>
+<h2>Zrzut ekranu</h2>
+<ul>
+<li><strong>Przycisk „Zrób zrzut ekranu”</strong>: przeglądarka zapyta, którą kartę lub okno udostępnić. Wybierz kartę ze stroną z problemem – panel zrobi jedną klatkę i od razu zakończy udostępnianie. Nic nie jest nagrywane ani wysyłane poza ten panel.</li>
+<li><strong>Wklej ze schowka</strong>: zrób zrzut systemowy (<kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> w Windows, <kbd>Cmd</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> w macOS, <kbd>PrtSc</kbd> w Linuksie) i naciśnij <kbd>Ctrl</kbd>+<kbd>V</kbd> w formularzu.</li>
+<li><strong>Wybierz plik</strong>: zawsze działa, także bez obsługi skryptów w przeglądarce.</li>
+</ul>
+<h2>Czego nie dołączać</h2>
+<div class="uwaga-ramka">Nie dołączaj haseł, tokenów ani plików HAR z ciasteczkami sesji. Zrzut ekranu może zawierać dane klienta (adresy, wyniki skanu) – zakryj je, jeśli zgłoszenie ma trafić poza Twoją organizację.</div>
+<h2>Limity</h2>
+<p>Zrzut: PNG, JPEG, GIF albo WebP. Inne pliki: obrazy, .txt, .log, .json, .yaml, .csv, .xml, .pdf, .zip, .har, .html, .md. Każdy plik do 10 MB, razem do 25 MB, do 20 zgłoszeń na godzinę z jednego konta.</p>
+<h2>Co dalej</h2>
+<p>Swoje zgłoszenia i ich status widzisz na stronie <a href="/zgloszenia">Zgłoszenia</a>. Administrator widzi wszystkie, zmienia status (nowe, w toku, rozwiązane, odrzucone), dopisuje notatkę widoczną dla zgłaszającego i może pobrać paczkę ZIP dla wsparcia.</p>
+{% endblock %}

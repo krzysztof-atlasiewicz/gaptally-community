@@ -1,0 +1,36 @@
+{% extends "baza.html" %}{% block tytul %}Kreator pierwszego uruchomienia{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Kreator pierwszego uruchomienia</h1>
+<p class="opis">Od świeżej instalacji do pierwszego raportu. Każdy krok otwiera zwykłą stronę panelu; po zapisaniu wróć tutaj paskiem „Wróć do kreatora”. Stan kroków panel liczy sam.</p></div></div>
+
+<section class="nastepny" aria-labelledby="kr-stan">
+  <div>
+    <p class="etyk">Postęp</p>
+    <p id="kr-stan"><strong>{{ postep.gotowe }} z {{ postep.razem }} kroków gotowych.</strong>
+    {% if postep.koniec %}Instalacja jest gotowa do audytu.{% else %}Następny: {{ postep.nastepny.nazwa }}.{% endif %}</p>
+  </div>
+  {% if postep.nastepny and postep.nastepny.link %}<a class="przycisk zolty" href="{{ postep.nastepny.link }}">{{ postep.nastepny.akcja }}</a>{% endif %}
+</section>
+
+<ol class="kreator">
+{% for k in kroki %}
+  <li class="{{ 'ok' if k.ok else ('opc' if k.opcjonalny else 'brak') }}" id="krok-{{ k.id }}">
+    <div class="kr-glowa">
+      <span class="kr-nr" aria-hidden="true">{{ loop.index }}</span>
+      <h2>{{ k.nazwa }}{% if k.opcjonalny %} <span class="drobne">(opcjonalnie)</span>{% endif %}</h2>
+      <span class="znak {{ 'ok' if k.ok }}">{{ 'gotowe' if k.ok else ('można pominąć' if k.opcjonalny else 'do zrobienia') }}</span>
+    </div>
+    <p>{{ k.opis }}</p>
+    {% if k.polecenie %}<p class="drobne">Na serwerze, jako administrator systemu (panel nie może zmienić tej listy):</p>
+    <p><code class="polecenie">{{ k.polecenie }}</code></p>{% endif %}
+    {% if k.link %}<p><a class="przycisk {{ 'drugi' if k.ok else '' }} maly" href="{{ k.link }}">{{ k.akcja }}</a></p>{% endif %}
+  </li>
+{% endfor %}
+</ol>
+
+<section class="karta">
+<h2>Po zakończeniu audytu</h2>
+<p>Pobierz raport PDF i eksport rejestru, potem na serwerze: <code>sudo gaptally zakoncz-audyt &lt;katalog&gt; --potwierdzam</code>. Polecenie eksportuje dane, usuwa je z maszyny i wystawia protokół usunięcia do podpisu. Opis: <a href="/pomoc/start">Szybki start</a>.</p>
+<form method="post" action="/start/zamknij" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Zamknij kreator</button></form>
+</section>
+{% endblock %}

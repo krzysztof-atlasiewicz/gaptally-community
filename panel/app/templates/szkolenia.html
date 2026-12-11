@@ -1,0 +1,59 @@
+{% extends "baza.html" %}{% block tytul %}Szkolenia{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Szkolenia z cyberbezpieczeństwa</h1>
+<p class="opis">Rejestr szkoleń kierownictwa i pracowników projektu {{ u.projekt_nazwa }}: kto, kiedy, z czego i do kiedy szkolenie jest ważne, z certyfikatem albo listą obecności jako dowodem. NIS2 wymaga szkoleń kierownictwa (art. 20 ust. 2) i szkoleń z cyberhigieny (art. 21 ust. 2 lit. g){% if MODUL('ksc') %}; stan szkoleń trafia do raportu <a href="/raport-ksc">Stan podatności</a>{% endif %}.</p></div></div>
+
+<div class="siatka">
+<section class="karta" aria-labelledby="szk-stan">
+<h2 id="szk-stan">Stan na dziś</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Grupa</th><th scope="col">Osoby</th><th scope="col">Ważne</th><th scope="col">Wygasa w 30 dni</th><th scope="col">Wygasło</th></tr></thead><tbody>
+{% for g, n in GRUPY.items() %}{% set s = p.grupy[g] %}<tr><th scope="row">{{ n }}</th><td>{{ s.osoby }}</td><td>{{ s.wazne }}</td><td>{{ s.wygasa }}</td><td>{% if s.wygaslo %}<strong>{{ s.wygaslo }}</strong>{% else %}0{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="drobne">Kierownictwo ze szkoleniem z zarządzania ryzykiem (NIS2 art. 20): {{ p.kierownictwo_nis2_wazne }} z {{ p.kierownictwo_nis2_osoby }} osób z ważnym szkoleniem. Aktualne szkolenia bez pliku dowodu: {{ p.bez_dowodu }}.</p>
+{% if p.wygasle or p.wygasa %}<p><strong>Do odnowienia:</strong> {% for r in p.wygasle + p.wygasa %}{{ r.osoba }} ({{ RODZAJE[r.rodzaj] }}, {{ r.stan }} {{ r.waznosc }}){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+</section>
+
+{% if ROLE[u.rola] >= ROLE['operator'] %}
+<section class="karta" id="dodaj" aria-labelledby="szk-dodaj">
+<h2 id="szk-dodaj">Dodaj szkolenie</h2>
+<form method="post" action="/szkolenia" enctype="multipart/form-data" class="pion">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Imię i nazwisko <input name="osoba" maxlength="120" required></label>
+<label>Grupa <select name="grupa" required>{% for k, n in GRUPY.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+<label>Rodzaj <select name="rodzaj" required>{% for k, n in RODZAJE.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+<label>Temat <span class="podp">Opcjonalnie; bez tematu zapisze się nazwa rodzaju.</span><input name="temat" maxlength="300"></label>
+<label>Data szkolenia <input type="date" name="data" max="{{ dzis }}" required></label>
+<label>Ważne do <span class="podp">Puste: 12 miesięcy od daty szkolenia.</span><input type="date" name="waznosc"></label>
+<label>Prowadzący <input name="prowadzacy" maxlength="200"></label>
+<label>Dowód (certyfikat, lista obecności: PDF, PNG, JPG, tekst, do 10 MB) <input type="file" name="dowod_plik" accept=".pdf,.png,.jpg,.jpeg,.txt"></label>
+<div><button>Zapisz szkolenie</button></div>
+</form>
+</section>
+{% endif %}
+</div>
+
+<section class="karta" id="phishing" aria-labelledby="szk-phish">
+<h2 id="szk-phish">Kampanie phishingowe (GoPhish)</h2>
+<p class="drobne">Zbiorcze wyniki ćwiczeń phishingowych: ile wiadomości wysłano, ile otwarto, ile osób kliknęło, podało dane i zgłosiło wiadomość. Panel zapisuje tylko liczby; adresy e-mail, nazwiska i adresy IP z pliku nie są przechowywane.</p>
+{% if kampanie %}<div class="scroll"><table><thead><tr><th scope="col">Kampania</th><th scope="col">Data</th><th scope="col">Grupa</th><th scope="col">Wysłane</th><th scope="col">Otwarte</th><th scope="col">Kliknięte</th><th scope="col">Podane dane</th><th scope="col">Zgłoszone</th>{% if u.rola == 'administrator' %}<th scope="col"><span class="vh">Akcje</span></th>{% endif %}</tr></thead><tbody>
+{% for k in kampanie %}<tr><th scope="row">{{ k.nazwa }}</th><td>{{ k.data or '—' }}</td><td>{{ GRUPY.get(k.grupa, '—') if k.grupa else '—' }}</td><td>{{ k.wyslane }}{% if k.bledy %} <span class="drobne">({{ k.bledy }} błędów)</span>{% endif %}</td>
+<td>{{ k.otwarte }} <span class="drobne">({{ k.p_otwarte }}%)</span></td><td>{{ k.klikniete }} <span class="drobne">({{ k.p_klikniete }}%)</span></td><td>{{ k.dane }} <span class="drobne">({{ k.p_dane }}%)</span></td><td>{{ k.zgloszone }} <span class="drobne">({{ k.p_zgloszone }}%)</span></td>
+{% if u.rola == 'administrator' %}<td><form method="post" action="/szkolenia/phishing/{{ k.id }}/usun" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="drugi">Usuń</button></form></td>{% endif %}</tr>{% endfor %}
+</tbody></table></div>{% else %}<p>Brak kampanii.</p>{% endif %}
+{% if ROLE[u.rola] >= ROLE['operator'] %}<form method="post" action="/szkolenia/phishing" enctype="multipart/form-data" class="wiersz"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Plik z GoPhish <span class="podp">CSV wyników kampanii albo JSON kampanii lub jej podsumowania z API</span><input type="file" name="plik" accept=".csv,.json,text/csv,application/json" required></label>
+<label>Nazwa <input name="nazwa" maxlength="200" placeholder="z pliku"></label>
+<label>Grupa <select name="grupa"><option value="">cała organizacja</option>{% for k, n in GRUPY.items() %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></label>
+<button>Importuj kampanię</button></form>{% endif %}
+</section>
+
+<section class="karta" aria-labelledby="szk-lista">
+<h2 id="szk-lista">Wszystkie wpisy ({{ lista|length }})</h2>
+{% if lista %}<div class="scroll"><table><thead><tr><th scope="col">Data</th><th scope="col">Osoba</th><th scope="col">Grupa</th><th scope="col">Szkolenie</th><th scope="col">Ważne do</th><th scope="col">Stan</th><th scope="col">Prowadzący</th><th scope="col">Dowód</th>{% if u.rola == 'administrator' %}<th scope="col"><span class="vh">Akcja</span></th>{% endif %}</tr></thead><tbody>
+{% for r in lista %}<tr><td>{{ r.data }}</td><td>{{ r.osoba }}</td><td>{{ GRUPY.get(r.grupa, r.grupa) }}</td><td>{{ r.temat }}</td><td>{{ r.waznosc or '—' }}</td>
+<td>{% if r.stan == 'wygasło' %}<strong>{{ r.stan }}</strong>{% else %}{{ r.stan }}{% endif %}</td><td>{{ r.prowadzacy or '—' }}</td>
+<td>{% if r.dowod_plik %}<a href="/szkolenia/{{ r.id }}/dowod">{{ r.dowod_nazwa or 'plik' }}</a>{% else %}<span class="drobne">brak</span>{% endif %}</td>
+{% if u.rola == 'administrator' %}<td><form method="post" action="/szkolenia/{{ r.id }}/usun" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="drugi">Usuń</button></form></td>{% endif %}</tr>{% endfor %}
+</tbody></table></div>{% else %}<p>Brak wpisów. Dodaj pierwsze szkolenie w formularzu powyżej.</p>{% endif %}
+</section>
+{% endblock %}

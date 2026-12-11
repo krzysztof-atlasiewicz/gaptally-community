@@ -1,0 +1,20 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>Zakres mówi skanerowi, <strong>od czego zacząć</strong> i <strong>czego nie wolno mu dotknąć</strong>. Ustawia go operator albo administrator na stronie <a href="/zakres">Zakres</a>.</p>
+<h2>Pola zakresu</h2>
+<dl>
+<dt>Nazwa celu</dt><dd>Krótka nazwa widoczna przy starcie skanu, np. <code>sklep-test</code>.</dd>
+<dt>Adres startowy</dt><dd>Strona, od której crawler zaczyna, zwykle strona główna aplikacji.</dd>
+<dt>Dozwolony zakres (prefiks)</dt><dd>Granica skanu. ZAP odwiedza tylko adresy zaczynające się od tego prefiksu; resztę panel wyłącza sam (tzw. straż zakresu). Puste pole = adres startowy.</dd>
+<dt>Wyłączenia</dt><dd>Jedno wyrażenie regularne w linii, zaczynające się od <code>^</code> i od dozwolonego zakresu, np. strona wylogowania albo usuwania danych. Gotowe wyłączenia można dodać jednym kliknięciem.</dd>
+</dl>
+<div class="uwaga-ramka"><strong>Tylko dosłowne adresy.</strong> Panel przyjmuje w prefiksie dosłowny adres i sam dodaje znaki ucieczki. Konstrukcje takie jak <code>|</code> czy nawiasy są odrzucane, bo potrafią po cichu poszerzyć zakres na cały Internet.</div>
+<h2 id="dozwolone">Lista dozwolonych celów na serwerze</h2>
+<p>Panel nie może skanować dowolnego adresu. Wykonawca poleceń na serwerze ma własną listę <code>dozwolone_cele</code> w pliku <code>/etc/gaptally-zap/wykonawca.json</code>, do którego panel nie ma dostępu. Każdy wpis to prefiks zakończony znakiem <code>/</code>. Jeśli cel nie jest na tej liście, start skanu zostanie odrzucony nawet przy poprawnym zakresie i autoryzacji. Nowy cel dopisuje administrator serwera, a potem restartuje usługę wykonawcy.</p>
+<h2>Skan z logowaniem</h2>
+<p>Dla stron dostępnych po zalogowaniu formularzem włącz sekcję „Logowanie do aplikacji”: adres strony logowania, treść żądania z polami <code>{%raw%}{%username%}{%endraw%}</code> i <code>{%raw%}{%password%}{%endraw%}</code> oraz tekst widoczny tylko po zalogowaniu (np. „Wyloguj”). Login i hasło konta testowego <strong>nie trafiają do panelu</strong>: administrator serwera wpisuje je w <code>/etc/gaptally-zap/poswiadczenia.json</code>. Stronę wylogowania dodaj do wyłączeń, inaczej crawler sam się wyloguje.</p>
+<h2>Profil API</h2>
+<p>Gdy cel ma definicję OpenAPI, wpisz jej adres w zakresie celu. Na stronie Skan pojawi się profil „API (OpenAPI)”, który zamiast crawlera importuje operacje z definicji.</p>
+<h2>Kilka celów</h2>
+<p>Projekt może mieć wiele celów. „Aktywny” jest ten, którego plany leżą teraz na dysku; start skanu innego celu najpierw zapisuje jego plany jako nową wersję zakresu. Zakresu nie można zmieniać w trakcie skanu.</p>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "baza.html" %}{% block tytul %}Zakres planów{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Zakres planów</h1>
+<p class="opis">Panel zapisuje sekcję <code>env</code> identycznie do <code>plan-pasywny.yaml</code> i <code>plan-aktywny.yaml</code>. Zadania planów (limity czasu, reguły, raporty) pochodzą z szablonu. Obowiązkowe wyłączenie wszystkiego spoza zakresu panel dopisuje sam.</p></div></div>
+<nav class="cele" aria-label="Cele">
+<span class="etyk">Cele</span>
+{% for c in cele %}<a href="/zakres?cel={{ c.nazwa|urlencode }}" class="cel{{ ' wybrany' if biezacy and biezacy.nazwa == c.nazwa }}"{% if biezacy and biezacy.nazwa == c.nazwa %} aria-current="page"{% endif %}>{{ c.nazwa }}{% if aktywny and aktywny.nazwa == c.nazwa %} <span class="znak ok">aktywny</span>{% endif %}</a>{% endfor %}
+{% if ROLE[u.rola] >= ROLE['operator'] %}<a href="/zakres?nowy=1" class="cel nowy{{ ' wybrany' if not biezacy }}">+ Nowy cel</a>{% endif %}
+</nav>
+<p class="drobne">Aktywny cel to ten, którego plany leżą teraz na dysku. Start skanu innego celu najpierw zapisuje jego plany (nowa wersja zakresu w historii).</p>
+<div class="siatka-2">
+<section class="karta">
+<h2>{% if not biezacy %}Nowy cel{% elif ROLE[u.rola] >= ROLE['operator'] %}Zmień zakres celu {{ biezacy.nazwa }}{% else %}Zakres celu {{ biezacy.nazwa }}{% endif %}</h2>
+{% if st.skan and st.skan.status == 'trwa' %}<p class="ostrzezenie">Trwa skan: zakresu nie można zmienić do jego zakończenia.</p>{% endif %}
+<form method="post" action="/zakres" class="pion">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% set ro = 'disabled' if ROLE[u.rola] < ROLE['operator'] %}
+  <label>Nazwa celu <span class="podp" id="p-nazwa">Krótka nazwa widoczna przy starcie skanu, np. sklep-test. Puste = nazwa hosta.</span>
+    <input name="nazwa" value="{{ biezacy.nazwa if biezacy }}" maxlength="40" aria-describedby="p-nazwa" {{ ro }}></label>
+  <label>Adres startowy <span class="podp" id="p-url">Pole <code>urls</code> planu, np. strona główna aplikacji.</span>
+    <input name="url" required value="{{ biezacy.url if biezacy }}" placeholder="https://serwis.example.pl/" aria-describedby="p-url" {{ ro }}></label>
+  <label>Dozwolony zakres <span class="podp" id="p-pref">Prefiks adresów, które ZAP może odwiedzać. Puste = adres startowy.</span>
+    <input name="prefiks" value="{{ biezacy.prefiks if biezacy }}" aria-describedby="p-pref" {{ ro }}></label>
+  <label>Wyłączenia <span class="podp" id="p-wyl">Jedno w linii: ścieżka na hoście celu, np. <code>/aplikacja/wyloguj</code> albo <code>/aplikacja/usun*</code> (gwiazdka = dowolny ciąg), albo wyrażenie regularne pola <code>excludePaths</code> zaczynające się od <code>^</code>. Ścieżki panel zamienia na wyrażenia przy zapisie.</span>
+  <textarea name="wylaczenia" rows="5" aria-describedby="p-wyl" {{ ro }}>{% if biezacy %}{{ biezacy.wylaczenia|fromjson|join('\n') }}{% endif %}</textarea></label>
+  <fieldset class="szablony"><legend>Gotowe wyłączenia <span class="podp">dopisywane do listy jako wzorce dla dozwolonego zakresu</span></legend>
+  {% for k, s in szablony.items() %}<label class="check"><input type="checkbox" name="szablon" value="{{ k }}" {% if k in szablony_obecne %}checked disabled{% else %}{{ ro }}{% endif %}> {{ s[0] }}{% if k in szablony_obecne %} <span class="drobne">(już na liście)</span>{% endif %}</label>
+  {% endfor %}</fieldset>
+  <details class="zwin" {{ 'open' if lg }}><summary>Logowanie do aplikacji (opcjonalne){% if lg %} <span class="znak ok">włączone</span>{% endif %}</summary>
+  <p class="drobne">Dla stron dostępnych po zalogowaniu formularzem. Panel zapisuje tylko adresy i wzorce. Login i hasło konta testowego wpisuje administrator serwera w <code>/etc/gaptally-zap/poswiadczenia.json</code>; wykonawca przekazuje je ZAP przy starcie. Dodaj stronę wylogowania do wyłączeń.</p>
+  {% if lg %}<p>{% if biezacy and biezacy.prefiks in logowanie_cele %}<span class="znak ok">wykonawca ma dane logowania dla tego celu</span>{% else %}<span class="znak zle">brak danych logowania na serwerze: start skanu zostanie odrzucony</span>{% endif %}</p>{% endif %}
+  <div class="siatka-form">
+  <label>Strona logowania <span class="podp">np. https://serwis.example.pl/logowanie</span><input name="lg_strona" value="{{ lg.strona or '' }}" {{ ro }}></label>
+  <label>Adres wysyłki formularza <span class="podp">atrybut action formularza; puste = strona logowania</span><input name="lg_wysylka" value="{{ lg.wysylka or '' }}" {{ ro }}></label>
+  <label class="cala">Treść żądania logowania <span class="podp" id="p-lgt">nazwy pól formularza ze znacznikami {% raw %}{%username%}{% endraw %} i {% raw %}{%password%}{% endraw %}, np. <code>{% raw %}login={%username%}&amp;haslo={%password%}{% endraw %}</code></span><input name="lg_tresc" value="{{ lg.tresc or '' }}" aria-describedby="p-lgt" {{ ro }}></label>
+  <label>Wzorzec po zalogowaniu <span class="podp">tekst widoczny tylko po zalogowaniu, np. Wyloguj</span><input name="lg_zalogowany" value="{{ lg.zalogowany or '' }}" {{ ro }}></label>
+  <label>Wzorzec po wylogowaniu <span class="podp">opcjonalnie, np. Zaloguj się</span><input name="lg_wylogowany" value="{{ lg.wylogowany or '' }}" {{ ro }}></label>
+  </div>
+  </details>
+  <details class="zwin" {{ 'open' if biezacy and biezacy.naglowek }}><summary>Logowanie tokenem w nagłówku (opcjonalne){% if biezacy and biezacy.naglowek %} <span class="znak ok">włączone</span>{% endif %}</summary>
+  <p class="drobne">Dla aplikacji i API, które przyjmują stały token, np. <code>Authorization: Bearer …</code> albo <code>X-API-Key</code>. Token i nazwę nagłówka wpisuje administrator serwera w <code>/etc/gaptally-zap/poswiadczenia.json</code> (wpis <code>{"naglowek": "Authorization", "wartosc": "Bearer …"}</code> dla dozwolonego celu); panel go nie zna. ZAP dołącza nagłówek tylko do żądań do hosta celu. Nie łączy się z logowaniem formularzem.</p>
+  {% if biezacy and biezacy.naglowek %}<p>{% if biezacy.prefiks in naglowek_cele or naglowek_cele|select('in', biezacy.prefiks)|list %}<span class="znak ok">wykonawca ma token dla tego celu</span>{% else %}<span class="znak zle">brak tokenu na serwerze: start skanu zostanie odrzucony</span>{% endif %}</p>{% endif %}
+  <label class="check"><input type="checkbox" name="naglowek" value="1" {{ 'checked' if biezacy and biezacy.naglowek }} {{ ro }}> Skanuj z tokenem w nagłówku</label>
+  </details>
+  <details class="zwin" {{ 'open' if biezacy and biezacy.api_url }}><summary>API: definicja OpenAPI (opcjonalne){% if biezacy and biezacy.api_url %} <span class="znak ok">profil API dostępny</span>{% endif %}</summary>
+  <p class="drobne">Włącza profil planu „API (OpenAPI)”: ZAP importuje definicję zamiast używać crawlera i wysyła żądania do punktów API na hoście celu. Ścieżki spoza zakresu i wyłączone są pomijane. Operacje POST, PUT i DELETE z definicji są wywoływane, jeżeli ich ścieżki nie są wyłączone: użyj środowiska testowego albo wyłącz je wzorcami.</p>
+  <label>Adres definicji OpenAPI <span class="podp" id="p-api">JSON lub YAML w dozwolonym zakresie, np. https://serwis.example.pl/api/openapi.json</span><input name="api_url" value="{{ biezacy.api_url if biezacy and biezacy.api_url }}" aria-describedby="p-api" {{ ro }}></label>
+  {% if ROLE[u.rola] >= ROLE['operator'] %}<label class="check"><input type="checkbox" name="potwierdzam_api" value="1"> Potwierdzam, że operacje z tej definicji wolno wywołać na celu albo że operacje niszczące są wyłączone (wymagane przy nowym adresie).</label>{% endif %}
+  </details>
+  {% if ROLE[u.rola] >= ROLE['operator'] %}<div><button>Sprawdź i zapisz do obu planów</button></div>{% endif %}
+</form>
+</section>
+<section class="karta">
+<h2>Stan planów</h2>
+<p>{% if pliki.zgodne %}<span class="znak ok">sekcje env identyczne</span>{% else %}<span class="znak zle">brak plików lub sekcje env różne</span>{% endif %}</p>
+<p class="drobne">Cele dozwolone przez wykonawcę poleceń (ustawia administrator serwera, panel nie może ich zmienić):</p>
+<p>{% for d in dozwolone %}<code>{{ d }}</code> {% else %}<span class="znak zle">brak połączenia z wykonawcą</span>{% endfor %}</p>
+{% for p, d in pliki.pliki.items() %}
+<details class="zwin"><summary>plan-{{ p }}.yaml {% if d %}<span class="drobne">SHA-256 <code>{{ d.sha[:12] }}…</code></span>{% else %}<span class="drobne">brak</span>{% endif %}</summary>{% if d %}<pre>{{ d.tekst }}</pre>{% endif %}</details>
+{% endfor %}
+</section>
+</div>
+{% if biezacy %}
+<section class="karta" id="wlasny">
+<h2>Profil własny celu {{ biezacy.nazwa }}{% if wl_zapisany %} <span class="znak ok">zapisany</span>{% endif %}</h2>
+<p class="drobne">Dostraja przebieg do aplikacji: które crawlery działają i jak długo, ile wątków i jaka przerwa między żądaniami, siła ataku i próg alertów skanu aktywnego oraz ustawienia pojedynczych reguł. Wartości mieszczą się w granicach, które sprawdza też wykonawca. Reguły {{ zawsze_wylaczone|join(', ') }} są zawsze wyłączone, bo wysyłają żądania do katalogu głównego hosta poza zakresem. Profil wybiera się przy starcie skanu, w kolejce albo w harmonogramie.</p>
+{% set rw = 'disabled' if ROLE[u.rola] < ROLE['operator'] %}
+<form method="post" action="/zakres/wlasny" class="siatka-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cel" value="{{ biezacy.nazwa }}">
+  <fieldset class="szablony cala"><legend>Crawlery i analiza pasywna</legend>
+  <div class="siatka-form">
+  <label class="check"><input type="checkbox" name="spider" value="1" {{ 'checked' if wl.spider }} {{ rw }}> Crawler klasyczny</label>
+  <label>Czas crawlera klasycznego (min, 1–10) <input name="spider_min" type="number" min="1" max="10" value="{{ wl.spider_min }}" {{ rw }}></label>
+  <label>Głębokość crawlera klasycznego (1–10) <input name="spider_glebokosc" type="number" min="1" max="10" value="{{ wl.spider_glebokosc }}" {{ rw }}></label>
+  <label class="check"><input type="checkbox" name="ajax" value="1" {{ 'checked' if wl.ajax }} {{ rw }}> Crawler AJAX (przeglądarka)</label>
+  <label>Czas crawlera AJAX (min, 1–10) <input name="ajax_min" type="number" min="1" max="10" value="{{ wl.ajax_min }}" {{ rw }}></label>
+  <label>Czas analizy pasywnej (min, 1–5) <input name="pasywna_min" type="number" min="1" max="5" value="{{ wl.pasywna_min }}" {{ rw }}></label>
+  </div></fieldset>
+  <fieldset class="szablony cala"><legend>Skan aktywny</legend>
+  <div class="siatka-form">
+  <label>Czas skanu aktywnego (min, 5–60) <input name="aktywny_min" type="number" min="5" max="60" value="{{ wl.aktywny_min }}" {{ rw }}></label>
+  <label>Czas jednej reguły (min, 1–10) <input name="regula_min" type="number" min="1" max="10" value="{{ wl.regula_min }}" {{ rw }}></label>
+  <label>Wątki na host (1–4) <input name="watki" type="number" min="1" max="4" value="{{ wl.watki }}" {{ rw }}></label>
+  <label>Przerwa między żądaniami (ms, 0–1000) <input name="opoznienie_ms" type="number" min="0" max="1000" value="{{ wl.opoznienie_ms }}" {{ rw }}></label>
+  <label>Siła ataku <select name="sila" {{ rw }}>{% for k, n in poziomy.items() %}<option value="{{ k }}"{{ ' selected' if wl.sila == k }}>{{ n }}</option>{% endfor %}</select></label>
+  <label>Próg alertów <select name="prog" {{ rw }}>{% for k, n in poziomy.items() %}<option value="{{ k }}"{{ ' selected' if wl.prog == k }}>{{ n }}</option>{% endfor %}</select></label>
+  <label class="cala">Reguły <span class="podp" id="p-reg">jedna w wierszu: <code>identyfikator próg [siła]</code>, próg off, low, medium albo high, np. <code>40018 high high</code> albo <code>10202 off</code>; najwyżej 50</span>
+  <textarea name="reguly" rows="4" aria-describedby="p-reg" {{ rw }}>{{ reguly_tekst }}</textarea></label>
+  </div></fieldset>
+  {% if wl_zapisany %}<p class="cala drobne">Najdłuższy przebieg: pasywny {{ wl_minuty.pasywny }} min, aktywny {{ wl_minuty.aktywny }} min.</p>{% endif %}
+  {% if ROLE[u.rola] >= ROLE['operator'] %}<div class="cala akcje"><button name="akcja" value="zapisz">Zapisz profil własny</button>{% if wl_zapisany %} <button class="drugi" name="akcja" value="usun">Usuń profil własny</button>{% endif %}</div>{% endif %}
+</form>
+</section>
+{% endif %}
+<section class="karta">
+<h2>Historia zakresu</h2>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Wersja</th><th role="columnheader" scope="col">Adres</th><th role="columnheader" scope="col">Prefiks</th><th role="columnheader" scope="col" class="liczba">Wyłączenia</th><th role="columnheader" scope="col">SHA pasywny / aktywny</th><th role="columnheader" scope="col">Zapisał</th></tr></thead><tbody role="rowgroup">
+{% for h in historia %}<tr role="row"><td role="cell" data-l="Wersja">{{ h.id }}</td><td role="cell" data-l="Adres"><code>{{ h.url }}</code></td><td role="cell" data-l="Prefiks"><code>{{ h.prefiks }}</code></td><td role="cell" data-l="Wyłączenia" class="liczba">{{ (h.wylaczenia|fromjson)|length }}</td>
+<td role="cell" data-l="SHA" class="drobne"><code>{{ h.sha_pasywny[:12] }}</code> / <code>{{ h.sha_aktywny[:12] }}</code></td><td role="cell" data-l="Zapisał">{{ h.zapisal }}<br><span class="drobne">{{ lokalny(h.zapisano) }}</span></td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="6" class="pusto">Zakres nie był jeszcze zapisany.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

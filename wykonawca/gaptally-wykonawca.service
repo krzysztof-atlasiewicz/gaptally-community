@@ -1,0 +1,20 @@
+[Unit]
+Description=GapTally ZAP - wykonawca stalych polecen
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=opc
+Group=docker
+ExecStart=/usr/bin/python3 /opt/gaptally-zap/wykonawca/wykonawca.py /etc/gaptally-zap/wykonawca.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/gaptally-zap/dane /opt/gaptally-zap/run
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

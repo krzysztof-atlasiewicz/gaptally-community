@@ -1,0 +1,84 @@
+{% extends "baza.html" %}{% block tytul %}Pulpit{% endblock %}
+{% block odswiez %}{% if st.skan and st.skan.status == 'trwa' and not wstrzymane %}<meta http-equiv="refresh" content="10">{% endif %}{% endblock %}{% block pasek_odswiezania %}{% if st.skan and st.skan.status == 'trwa' %}{% set co = 10 %}{% include "_odswiezanie.html" %}{% endif %}{% endblock %}
+{% block tresc %}
+{% set uprawnienia = {'Zakres': 'operator', 'Autoryzacja': 'administrator', 'Skan': 'operator', 'Raport': 'podglad', 'Rejestr': 'operator'} %}
+<div class="naglowek"><div><h1>Pulpit</h1><p class="opis">Dzień dobry, {{ u.nazwa }}. Skan przechodzi przez pięć stacji: zakres, autoryzacja, skan, raport i rejestr.</p></div></div>
+
+{% if u.rola_globalna == 'administrator' and kreator and not kreator.koniec and not kreator.w_uzyciu %}
+<section class="przewodnik" aria-labelledby="kreator-t">
+  <div><p class="etyk">Pierwsze uruchomienie</p>
+  <p id="kreator-t"><strong>Kreator:</strong> {{ kreator.gotowe }} z {{ kreator.razem }} kroków od instalacji do pierwszego raportu. Następny: {{ kreator.nastepny.nazwa }}.</p></div>
+  <div class="przyciski"><a class="przycisk zolty" href="/start">Otwórz kreator</a></div>
+</section>
+{% endif %}
+{% if przewodnik and not (u.rola_globalna == 'administrator' and kreator and not kreator.koniec and not kreator.w_uzyciu) %}
+<section class="przewodnik" aria-labelledby="przew-t">
+  <div><p class="etyk">Nowy w panelu?</p>
+  <p id="przew-t"><strong>Szybki start:</strong> pierwszy skan w pięciu krokach{% if u.rola_globalna == 'administrator' %} i lista kontrolna pierwszego uruchomienia{% endif %}. Pomoc do każdej strony otwiera link „Pomoc” na górze.</p></div>
+  <div class="przyciski"><a class="przycisk zolty" href="/pomoc/start">Otwórz szybki start</a>
+  <form method="post" action="/pomoc/przewodnik" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Nie pokazuj więcej</button></form></div>
+</section>
+{% endif %}
+{% if nastepny %}
+{% set moze = ROLE[u.rola] >= ROLE[uprawnienia[nastepny.nazwa]] %}
+<section class="nastepny" aria-labelledby="nast-t">
+  <div>
+    <p class="etyk">Następny krok</p>
+    <p id="nast-t"><strong>{{ nastepny.nr }}. {{ nastepny.nazwa }}:</strong> {{ nastepny.opis }}</p>
+    {% if not moze %}<p class="drobne">Ten krok wykonuje {{ NAZWY_RO[uprawnienia[nastepny.nazwa]] }}{{ ' lub administrator' if uprawnienia[nastepny.nazwa] == 'operator' }}. Twoja rola: {{ NAZWY_RO[u.rola] }}.</p>{% endif %}
+  </div>
+  {% if moze %}<a class="przycisk zolty" href="{{ nastepny.link }}">{{ nastepny.akcja }}</a>{% else %}<a class="przycisk drugi" href="{{ nastepny.link }}">Zobacz</a>{% endif %}
+</section>
+{% else %}
+<section class="nastepny"><div><p class="etyk">Następny krok</p><p><strong>Wszystko gotowe.</strong> Zakres i autoryzacja są ważne, alerty ocenione. Możesz uruchomić kolejny skan.</p></div><a class="przycisk drugi" href="/skan">Skan</a></section>
+{% endif %}
+
+<section class="trasa-pas" aria-labelledby="trasa-t">
+  <h2 id="trasa-t">Trasa skanu</h2>
+  <ol class="trasa">
+  {% for s in trasa %}
+    <li class="{{ s.stan }}">
+      <span class="st-nr" aria-hidden="true">{{ s.nr }}</span>
+      <span class="st-n">{{ s.nazwa }}</span>
+      <span class="st-stan">{{ {'ok': 'gotowe', 'brak': 'do zrobienia', 'uwaga': 'wymaga uwagi', 'trwa': 'w toku'}[s.stan] }}</span>
+      <span class="st-opis">{{ s.opis }}</span>
+      <a class="st-akcja" href="{{ s.link }}">{{ s.akcja }} →</a>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+
+<div class="siatka">
+<section class="karta">
+  <h2>Rejestr: otwarte pozycje</h2>
+  <div class="liczniki">
+  {% for r in ['Wysokie','Średnie','Niskie','Informacyjne'] %}
+    <a href="/rejestr?ryzyko={{ r }}"><span class="ryz {{ r }}">{{ r }}</span><span class="liczba-duza">{{ rejestr.get(r, 0) }}</span></a>
+  {% endfor %}
+  </div>
+  <p class="przyciski"><a href="/rejestr">Rejestr</a> <a href="/rejestr.xlsx">Eksport XLSX</a></p>
+</section>
+<section class="karta">
+  <h2>Autoryzacje bieżące i przyszłe</h2>
+  {% for a in autoryzacje[:4] %}
+  <p><span class="ocena {{ 'w-oknie' if a.od <= teraz else 'przyszla' }}">{{ 'w oknie' if a.od <= teraz else 'przyszła' }}</span> <strong>#{{ a.id }} {{ a.tryb }}</strong><br>
+  <span class="drobne">{{ lokalny(a.od) }} – {{ lokalny(a.do)[11:] if lokalny(a.od)[:10] == lokalny(a.do)[:10] else lokalny(a.do) }} · {% if a.od <= teraz %}koniec {{ a.do|wzgledny }}{% else %}start {{ a.od|wzgledny }}{% endif %} · {{ a.dokument }}</span></p>
+  {% else %}<p>Brak ważnych autoryzacji, więc start skanu jest zablokowany.</p>{% endfor %}
+  <p><a href="/autoryzacje">Wszystkie autoryzacje</a></p>
+</section>
+<section class="karta">
+  <h2>Zakres i wersja ZAP</h2>
+  {% if zakres %}<p><code>{{ zakres.url }}</code></p>
+  <p>{% if pliki.zgodne %}<span class="znak ok">Oba plany zgodne</span>{% else %}<span class="znak zle">Plany niezgodne</span>{% endif %} <span class="drobne">wersja {{ zakres.id }}, {{ zakres.zapisano|wzgledny }}</span></p>
+  {% else %}<p>Zakres nie jest zapisany. <a href="/zakres">Ustaw zakres</a>.</p>{% endif %}
+  <p class="drobne">Obraz bieżący <code>{{ (st.obrazy.biezacy or '—')[7:19] }}</code>{% if st.obrazy.poprzedni %}, poprzedni <code>{{ st.obrazy.poprzedni[7:19] }}</code>{% endif %}</p>
+  <p><a href="/wersje">Aktualizacja i powrót</a></p>
+</section>
+</div>
+
+<section class="karta">
+  <h2>Ostatnie przebiegi</h2>
+  {% include "_przebiegi_tabela.html" %}
+  <p><a href="/przebiegi">Wszystkie przebiegi</a></p>
+</section>
+{% endblock %}

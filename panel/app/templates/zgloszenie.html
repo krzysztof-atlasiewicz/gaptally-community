@@ -1,0 +1,42 @@
+{% extends "baza.html" %}{% block tytul %}Zgłoś problem{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Zgłoś problem</h1><p class="opis">Zgłoszenie trafi do administratora panelu. Status sprawdzisz na stronie <a href="/zgloszenia">Zgłoszenia</a>. <a href="/pomoc/zgloszenia">Jak dobrze zgłosić problem</a></p></div></div>
+<form method="post" action="/zgloszenie" enctype="multipart/form-data" class="karta pion" id="formularz-zgloszenia">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="siatka-form">
+  <label>Rodzaj <select name="rodzaj">{% for k, n in Z.RODZAJE.items() %}<option value="{{ k }}" {{ 'selected' if f.rodzaj == k }}>{{ n }}</option>{% endfor %}</select></label>
+  <label>Strona, której dotyczy <span class="podp" id="p-strona">ścieżka w panelu; wypełniona, gdy przyszedłeś przyciskiem</span><input name="strona" value="{{ f.strona }}" maxlength="300" placeholder="/skan" aria-describedby="p-strona"></label>
+  <label class="cala">Tytuł <input name="tytul" value="{{ f.tytul }}" maxlength="200" required placeholder="np. Przebieg aktywny kończy się oceną „nieudany”"></label>
+  <label class="cala">Opis <span class="podp" id="p-opis">Co robiłeś, czego oczekiwałeś, co się stało. Przy błędzie: kroki, po których się powtarza.</span>
+    <textarea name="opis" required maxlength="10000" rows="7" aria-describedby="p-opis">{{ f.opis }}</textarea></label>
+</div>
+
+<fieldset class="zrzut-pole">
+  <legend>Zrzut ekranu (opcjonalny)</legend>
+  <p class="drobne" id="zrzut-bez-js">Zrób zrzut klawiszami <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> (Windows), <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> (macOS) albo <kbd>PrtSc</kbd> (Linux), zapisz plik i wybierz go poniżej. Strona z problemem jest otwarta w poprzedniej karcie.</p>
+  <p class="przyciski" id="zrzut-narzedzia" hidden>
+    <button type="button" id="zrob-zrzut">Zrób zrzut ekranu karty lub okna</button>
+    <span class="drobne">albo wklej zrzut ze schowka: <kbd>Ctrl</kbd>+<kbd>V</kbd></span>
+  </p>
+  <p class="drobne" id="zrzut-info" role="status" aria-live="polite"></p>
+  <label>Plik zrzutu <input type="file" name="zrzut" id="zrzut" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+  <img id="zrzut-podglad" alt="Podgląd dołączonego zrzutu ekranu" hidden>
+  <p><button type="button" class="link" id="zrzut-usun" hidden>Usuń zrzut</button></p>
+</fieldset>
+
+<label>Dodatkowe pliki <span class="podp" id="p-pliki">do {{ Z.MAKS_PLIKOW }} plików, każdy do 10 MB, razem do 25 MB: obrazy, log, txt, json, yaml, csv, xml, pdf, zip, har, html, md</span>
+  <input type="file" name="pliki" multiple aria-describedby="p-pliki" accept=".png,.jpg,.jpeg,.gif,.webp,.txt,.log,.json,.yaml,.yml,.csv,.xml,.pdf,.zip,.har,.html,.htm,.md"></label>
+<p class="uwaga-ramka drobne">Nie dołączaj haseł, tokenów ani plików HAR z ciasteczkami sesji. Zakryj dane klienta na zrzucie, jeśli zgłoszenie ma trafić poza Twoją organizację.</p>
+
+<label class="check"><input type="checkbox" name="diagnostyka" value="1" {{ 'checked' if f.diagnostyka }}> Dołącz dane diagnostyczne (poniżej dokładnie to, co zostanie dołączone)</label>
+<details class="zwin"><summary>Dane diagnostyczne</summary>
+<table class="kv male"><tbody>
+{% for k, n in [('wersja_panelu','Wersja panelu'),('czas','Czas'),('strona','Strona'),('rola','Rola'),('projekt','Projekt'),('skaner','Skaner'),('obraz_zap','Obraz ZAP'),('ostatni_przebieg','Ostatni przebieg w projekcie'),('przegladarka','Przeglądarka')] %}
+<tr><th scope="row">{{ n }}</th><td>{{ diag[k] or '—' }}</td></tr>{% endfor %}
+</tbody></table>
+<p class="drobne">Bez haseł, adresów celów ani wyników skanów. Strona zostanie zapisana w wersji z chwili wysłania.</p>
+</details>
+<div class="przyciski"><button class="zolty">Wyślij zgłoszenie</button><a href="{{ f.strona or '/' }}">Anuluj</a></div>
+</form>
+<script src="/static/zgloszenie.js" defer></script>
+{% endblock %}

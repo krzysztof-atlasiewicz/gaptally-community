@@ -1,0 +1,16 @@
+{% extends "baza.html" %}{% block tytul %}Zgłoszenia{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Zgłoszenia</h1><p class="opis">{% if admin %}Zgłoszenia problemów od wszystkich osób. Ustaw status i notatkę – zgłaszający je widzi. Paczkę ZIP można przekazać do wsparcia GapTally.{% else %}Twoje zgłoszenia i ich status.{% endif %}</p></div>
+<a class="przycisk zolty" href="/zgloszenie">Nowe zgłoszenie</a></div>
+<nav class="cele" aria-label="Filtr statusu"><span class="etyk">Status</span>
+<a class="cel{{ ' wybrany' if not status }}" href="/zgloszenia"{% if not status %} aria-current="true"{% endif %}>wszystkie</a>
+{% for s in Z.STATUSY %}<a class="cel{{ ' wybrany' if s == status }}" href="/zgloszenia?status={{ s|urlencode }}"{% if s == status %} aria-current="true"{% endif %}>{{ s }}</a>{% endfor %}</nav>
+<section class="karta"><div class="scroll"><table>
+<thead><tr><th scope="col">Nr</th><th scope="col">Status</th><th scope="col">Rodzaj</th><th scope="col">Tytuł</th><th scope="col">Strona</th>{% if admin %}<th scope="col">Zgłosił</th>{% endif %}<th scope="col">Kiedy</th><th scope="col">Pliki</th></tr></thead>
+<tbody>{% for z in lista %}
+<tr><td>{{ z.id }}</td><td><span class="znak zgl-status {{ z.status|replace(' ', '-')|replace('ą','a')|replace('ę','e') }}">{{ z.status }}</span></td><td>{{ Z.RODZAJE[z.rodzaj] }}</td>
+<td><a href="/zgloszenia/{{ z.id }}">{{ z.tytul }}</a></td><td>{% if z.strona %}<code>{{ z.strona }}</code>{% else %}—{% endif %}</td>{% if admin %}<td>{{ z.nazwa_zglaszajacego or z.zglaszajacy }}</td>{% endif %}
+<td>{{ lokalny(z.utworzono) }}</td><td>{{ z.n_plikow }}</td></tr>
+{% else %}<tr><td colspan="8">Brak zgłoszeń{{ ' o tym statusie' if status }}. Przycisk „Zgłoś problem” jest na każdej stronie w prawym dolnym rogu.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

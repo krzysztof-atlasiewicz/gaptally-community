@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaptally.invalid/schemat/gaptally-import-1.json",
+  "title": "GapTally: kontrakt importu gaptally-import/1",
+  "$defs": {
+    "czas": {"type": "string", "description": "ISO 8601 ze strefą czasową"},
+    "sciezka": {"type": "string", "pattern": "^(?:[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,3}[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$"},
+    "ident": {"type": "string", "pattern": "^[A-Za-z0-9._:/-]{1,100}$"},
+    "manifest": {
+      "type": "object",
+      "required": ["kontrakt", "modul", "wersja_modulu", "utworzono", "projekt", "pliki"],
+      "properties": {
+        "kontrakt": {"const": "gaptally-import/1"},
+        "modul": {"enum": ["harvester", "rwap", "inny"]},
+        "wersja_modulu": {"type": "string", "minLength": 1, "maxLength": 40},
+        "utworzono": {"$ref": "#/$defs/czas"},
+        "autoryzacja": {"type": "string", "maxLength": 200},
+        "projekt": {
+          "type": "object", "required": ["id", "nazwa"],
+          "properties": {"id": {"type": "integer"}, "nazwa": {"type": "string"}}
+        },
+        "pliki": {
+          "type": "array", "minItems": 1, "maxItems": 500,
+          "items": {
+            "type": "object", "required": ["sciezka", "rodzaj", "rozmiar", "sha256"],
+            "properties": {
+              "sciezka": {"$ref": "#/$defs/sciezka"},
+              "rodzaj": {"enum": ["ustalenia", "spis", "dowod"]},
+              "rozmiar": {"type": "integer", "minimum": 0},
+              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+            }
+          }
+        }
+      }
+    },
+    "ustalenia": {
+      "type": "object", "required": ["ustalenia"],
+      "properties": {
+        "ustalenia": {
+          "type": "array", "maxItems": 5000,
+          "items": {
+            "type": "object", "required": ["id", "regula", "tytul", "ryzyko", "url"],
+            "properties": {
+              "id": {"$ref": "#/$defs/ident"},
+              "regula": {"$ref": "#/$defs/ident"},
+              "tytul": {"type": "string", "minLength": 1, "maxLength": 300},
+              "ryzyko": {"enum": ["wysokie", "srednie", "niskie", "informacyjne"]},
+              "pewnosc": {"enum": ["wysoka", "srednia", "niska"]},
+              "url": {"type": "string", "pattern": "^https?://", "maxLength": 2000},
+              "metoda": {"type": "string", "maxLength": 10},
+              "parametr": {"type": "string", "maxLength": 200},
+              "fakt": {"type": "string", "maxLength": 4000},
+              "wniosek": {"type": "string", "maxLength": 4000},
+              "opis": {"type": "string", "maxLength": 4000},
+              "rozwiazanie": {"type": "string", "maxLength": 4000},
+              "dowod": {"type": "string", "maxLength": 500},
+              "dowod_plik": {"$ref": "#/$defs/sciezka"},
+              "cwe": {"type": "integer", "minimum": 1, "maximum": 99999},
+              "decyzja": {
+                "type": "object", "required": ["wynik", "kto", "kiedy"],
+                "properties": {
+                  "wynik": {"enum": ["potwierdzone", "odrzucone"]},
+                  "kto": {"type": "string", "maxLength": 200},
+                  "kiedy": {"$ref": "#/$defs/czas"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "oneOf": [{"$ref": "#/$defs/manifest"}, {"$ref": "#/$defs/ustalenia"}]
+}

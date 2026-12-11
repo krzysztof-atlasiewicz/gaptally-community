@@ -1,0 +1,3 @@
+{% extends "baza.html" %}{% block tytul %}Przebiegi{% endblock %}
+{% block tresc %}<div class="naglowek"><div><h1>Przebiegi</h1><p class="opis">Każde uruchomienie ZAP z oceną zakończenia (kod wyjścia, raporty, zadania planu).</p></div><a class="przycisk drugi" href="/skan">Nowy skan</a></div>
+{% include "_przebiegi_tabela.html" %}{% include "_stronice.html" %}{% endblock %}

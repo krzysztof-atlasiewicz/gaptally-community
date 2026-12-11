@@ -1,0 +1,12 @@
+<div class="scroll">
+<table class="stos" role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Przebieg</th><th role="columnheader" scope="col">Plan</th><th role="columnheader" scope="col">Start</th><th role="columnheader" scope="col">Koniec</th><th role="columnheader" scope="col">Kod</th><th role="columnheader" scope="col">Ocena</th><th role="columnheader" scope="col">Uruchomił</th></tr></thead>
+<tbody role="rowgroup">
+{% for p in przebiegi or lista %}
+<tr role="row"><td role="cell" data-l="Przebieg"><a href="/przebiegi/{{ p.id }}"><strong>#{{ p.id }}</strong></a>{% if p.rodzaj != 'zwykly' %} <span class="drobne">{{ p.rodzaj }}</span>{% endif %}</td><td role="cell" data-l="Plan">{{ p.plan }}</td>
+<td role="cell" data-l="Start">{{ czas(p.start) }}</td><td role="cell" data-l="Koniec">{{ czas(p.koniec) }}</td><td role="cell" data-l="Kod">{{ p.kod if p.kod is not none else '—' }}</td>
+<td role="cell" data-l="Ocena"><span class="ocena {{ p.ocena or 'trwa' }}">{{ etykieta_oceny(p.ocena or p.status) }}</span></td><td role="cell" data-l="Uruchomił">{{ p.uruchomil }}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="7" class="pusto">Jeszcze nie było przebiegu. <a href="/skan">Przejdź do skanu</a>.</td></tr>{% endfor %}
+</tbody>
+</table>
+</div>

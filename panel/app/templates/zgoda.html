@@ -1,0 +1,53 @@
+{% extends "baza.html" %}{% block tytul %}Zgoda na skanowanie{% endblock %}
+{% macro pole(n, etykieta, typ='text', podp='') %}<label>{{ etykieta }}{% if podp %} <span class="podp">{{ podp }}</span>{% endif %} <input type="{{ typ }}" name="{{ n }}" value="{{ d[n] or '' }}" maxlength="500" autocomplete="off"></label>{% endmacro %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Zgoda na skanowanie</h1>
+<p class="opis">Dokument zgody klienta wypełniony danymi projektu: cele i ścieżki wyłączone z zakresów, tryb, okna czasowe i kontakty. Pobierz PDF albo DOCX, daj do podpisu, a podpisany plik dołącz do autoryzacji. Puste pola zostaną w dokumencie jako „………………” do uzupełnienia ręcznie. Wzór roboczy, nie porada prawna.</p></div>
+<div class="przyciski"><a class="przycisk zolty" href="/zgoda.pdf">Pobierz PDF</a> <a class="przycisk drugi" href="/zgoda.docx">Pobierz DOCX</a></div></div>
+
+<section class="karta" aria-labelledby="zg-cele">
+<h2 id="zg-cele">Cele w dokumencie</h2>
+{% if d.brak_u_wykonawcy %}<div class="komunikat uwaga" role="status">Tych celów zgody nie ma na liście dozwolonych celów wykonawcy: {% for c in d.brak_u_wykonawcy %}<code>{{ c.prefiks }}</code>{{ ', ' if not loop.last }}{% endfor %}. Po podpisaniu zgody administrator serwera dopisuje je: <code>sudo gaptally cel-dodaj &lt;adres&gt;</code>.</div>{% endif %}
+{% if not d.lista_celow %}<p>Projekt nie ma jeszcze zakresów. Najpierw zapisz <a href="/zakres">zakres celu</a>; jego adres i wyłączenia trafią do zgody.</p>{% endif %}
+</section>
+
+<form method="post" action="/zgoda" class="pion">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% if d.lista_celow %}
+<fieldset class="karta"><legend>Cele (z zakresów projektu)</legend>
+{% for c in d.lista_celow %}<label class="wiersz"><input type="checkbox" name="cele" value="{{ c.nazwa }}" {{ 'checked' if c.wybrany }}> <span><strong>{{ c.nazwa }}</strong>: <code>{{ c.prefiks }}</code>{% if c.wylaczenia %}, wyłączenia: {{ c.wylaczenia|length }}{% endif %}{% if c.u_wykonawcy is sameas true %} <span class="znak ok">u wykonawcy</span>{% elif c.u_wykonawcy is sameas false %} <span class="znak">brak u wykonawcy</span>{% endif %}</span></label>{% endfor %}
+</fieldset>
+{% endif %}
+<fieldset class="karta siatka-form"><legend>Dokument i strony</legend>
+{{ pole('numer', 'Numer dokumentu', podp='np. OP-2027-01; trafi też do autoryzacji') }}{{ pole('data', 'Data dokumentu', 'date') }}
+{{ pole('umowa', 'Umowa lub zlecenie') }}
+{{ pole('zam_nazwa', 'Zamawiający: nazwa') }}{{ pole('zam_adres', 'Zamawiający: adres') }}{{ pole('zam_nip', 'Zamawiający: NIP') }}{{ pole('zam_rep', 'Zamawiający: reprezentant', podp='imię, nazwisko, stanowisko') }}
+{{ pole('wyk_nazwa', 'Wykonawca: nazwa') }}{{ pole('wyk_adres', 'Wykonawca: adres') }}{{ pole('wyk_nip', 'Wykonawca: NIP') }}{{ pole('wyk_rep', 'Wykonawca: reprezentant') }}
+</fieldset>
+<fieldset class="karta siatka-form"><legend>Maszyna audytu</legend>
+{{ pole('maszyna_siec', 'Środowisko i sieć', podp='hiperwizor, segment, adres IP') }}{{ pole('maszyna_dostep', 'Dostęp administracyjny wykonawcy', podp='SSH z adresów, VPN, konto') }}
+<label>Dostęp maszyny do Internetu <select name="maszyna_internet">{% for x in INTERNET %}<option {{ 'selected' if d.maszyna_internet == x }}>{{ x }}</option>{% endfor %}</select></label>
+{{ pole('okres_od', 'Utrzymanie maszyny od', 'date') }}{{ pole('okres_do', 'Utrzymanie maszyny do', 'date') }}
+</fieldset>
+<fieldset class="karta siatka-form"><legend>Tryb i okna czasowe (czas polski)</legend>
+<label class="wiersz cala"><input type="checkbox" name="pasywny" value="1" {{ 'checked' if d.pasywny }}> Zgoda na skan pasywny</label>
+{{ pole('pasywny_od', 'Pasywny od', 'datetime-local') }}{{ pole('pasywny_do', 'Pasywny do', 'datetime-local') }}
+<label class="wiersz cala"><input type="checkbox" name="aktywny" value="1" {{ 'checked' if d.aktywny }}> Zgoda na skan aktywny</label>
+{{ pole('aktywny_od', 'Aktywny od', 'datetime-local') }}{{ pole('aktywny_do', 'Aktywny do', 'datetime-local') }}
+<label>Środowisko <select name="srodowisko">{% for k, v in SRODOWISKA.items() %}<option value="{{ k }}" {{ 'selected' if d.srodowisko == k }}>{{ v }}</option>{% endfor %}</select></label>
+{{ pole('konta_testowe', 'Konta testowe', podp='loginy i role, bez haseł') }}{{ pole('kopia', 'Kopia danych przed skanem aktywnym', podp='kto i kiedy wykonuje') }}
+</fieldset>
+<fieldset class="karta siatka-form"><legend>Kontakty i dane</legend>
+{{ pole('zatw_imie', 'Osoba zatwierdzająca') }}{{ pole('zatw_tel', 'telefon', 'tel') }}{{ pole('zatw_email', 'e-mail', 'email') }}
+{{ pole('adm_imie', 'Administrator aplikacji') }}{{ pole('adm_tel', 'telefon', 'tel') }}{{ pole('adm_email', 'e-mail', 'email') }}
+{{ pole('kier_imie', 'Kierownik audytu (wykonawca)') }}{{ pole('kier_tel', 'telefon', 'tel') }}{{ pole('kier_email', 'e-mail', 'email') }}
+{{ pole('przekazanie', 'Sposób przekazania raportu') }}
+</fieldset>
+<div><button>Zapisz dane dokumentu</button>{% if d._zmieniono %} <span class="drobne">Ostatnia zmiana: {{ lokalny(d._zmieniono) }}, {{ d._zmienil }}.</span>{% endif %}</div>
+</form>
+{% if prefill and u.rola == 'administrator' %}
+<section class="karta"><h2>Po podpisaniu</h2>
+<p>Wpisz autoryzację z danymi tej zgody (cel, tryb, okno, numer, osoba zatwierdzająca) i dołącz podpisany PDF.</p>
+<a class="przycisk drugi" href="{{ prefill }}">Utwórz autoryzację z tej zgody</a></section>
+{% endif %}
+{% endblock %}

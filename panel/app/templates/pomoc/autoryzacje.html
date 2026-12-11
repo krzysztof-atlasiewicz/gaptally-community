@@ -1,0 +1,19 @@
+{% extends "pomoc/_baza.html" %}
+{% block pomoc_tresc %}
+<p>Autoryzacja to zapis pisemnej zgody klienta na skan. <strong>Bez autoryzacji ważnej w tej chwili panel nie uruchomi skanu</strong> – ani ręcznie, ani z kolejki czy harmonogramu. Autoryzacje wpisuje administrator; operator i podgląd je widzą.</p>
+<h2>Dokument zgody z panelu</h2>
+<p>Strona <a href="/zgoda">Zgoda na skanowanie</a> (przycisk „Przygotuj dokument zgody” na stronie autoryzacji) wypełnia wzór zgody danymi projektu: celami i ścieżkami wyłączonymi z zakresów, trybem, oknami i kontaktami. Dokument pobiera się w PDF albo DOCX, daje klientowi do podpisu, a potem przyciskiem „Utwórz autoryzację z tej zgody” wpisuje autoryzację z tymi samymi danymi i dołącza podpisany PDF. Strona pokazuje też cele zgody, których nie ma jeszcze na liście dozwolonych celów wykonawcy.</p>
+<h2>Co wpisać</h2>
+<dl>
+<dt>Cel</dt><dd>Prefiks adresu objętego zgodą. Zakres skanu musi się w nim mieścić.</dd>
+<dt>Tryb</dt><dd><strong>Pasywny</strong> pozwala tylko na przeglądanie i analizę pasywną. <strong>Aktywny</strong> pozwala też na skan aktywny z ładunkami testowymi (XSS, SQLi) i obejmuje również pasywny.</dd>
+<dt>Okno czasowe</dt><dd>Od–do w czasie polskim, najwyżej 31 dni. Skan zatrzyma się sam najpóźniej o końcu okna.</dd>
+<dt>Dokument i zatwierdzający</dt><dd>Sygnatura zgody (np. numer pisma) i osoba, która ją podpisała po stronie klienta. Opcjonalnie kontakt awaryjny i uwagi.</dd>
+<dt>Plik zgody (PDF)</dt><dd>Do 10 MB. Panel zapisuje sumę SHA-256; pliku nie można później podmienić.</dd>
+</dl>
+<h2>Najpóźniejszy start</h2>
+<p>Panel pozwala uruchomić przebieg tylko wtedy, gdy zdąży się on skończyć w oknie: koniec okna minus maksymalny czas planu i 15 minut zapasu. Na stronie Skan przy każdej autoryzacji widać, do której godziny można startować.</p>
+<h2>Zmiana lub wycofanie zgody</h2>
+<p>Autoryzacji nie edytuje się. Gdy klient zmieni zgodę, <strong>unieważnij</strong> starą i wpisz nową. Unieważnienie działa od razu: blokuje nowe starty, a wpis zostaje w historii i w dzienniku.</p>
+<div class="wskazowka">Wykonawca na serwerze dostaje koniec okna przy starcie i sam zatrzymuje kontener o tym czasie, nawet gdyby panel przestał działać.</div>
+{% endblock %}

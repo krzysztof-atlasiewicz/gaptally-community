@@ -1,0 +1,21 @@
+{% extends "baza.html" %}{% block tytul %}Raporty{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Raporty ZAP</h1><p class="opis">Raport HTML pobiera się jako plik (zawiera własne skrypty ZAP, więc panel go nie wyświetla). Podgląd alertów i import do rejestru korzystają z raportu JSON.</p></div><div class="przyciski"><a class="przycisk zolty" href="/raport-koncowy">Raport końcowy z audytu</a> <a class="przycisk drugi" href="/porownanie">Porównaj przebiegi</a></div></div>
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Raport</th><th role="columnheader" scope="col">Plan</th><th role="columnheader" scope="col">Przebieg</th><th role="columnheader" scope="col">Pliki do pobrania</th><th role="columnheader" scope="col"><span class="vh">Akcje</span></th></tr></thead><tbody role="rowgroup">
+{% for g in lista %}
+<tr role="row"><td role="cell" data-l="Raport"><code>{{ g.rdzen }}</code></td><td role="cell" data-l="Plan">{% if g.zewnetrzny %}spoza panelu <span class="drobne">({{ g.format|upper }}: {{ g.nazwa_pliku }})</span>{% else %}{{ g.plan }}{% endif %}</td><td role="cell" data-l="Przebieg">{% if g.przebieg %}<a href="/przebiegi/{{ g.przebieg }}">#{{ g.przebieg }}</a>{% else %}—{% endif %}</td>
+<td role="cell" data-l="Pliki">{% for ext, rozm in g.pliki.items() %}<a href="/pliki/raporty/{{ g.rdzen }}.{{ ext }}" download>{{ ext|upper }}</a> <span class="drobne">({{ (rozm/1024)|round(0)|int }} KB)</span> {% endfor %}</td>
+<td role="cell" data-l="">{% if "json" in g.pliki %}<a class="przycisk maly drugi" href="/raporty/{{ g.rdzen }}">Alerty</a> <a class="przycisk maly drugi" href="/raporty/{{ g.rdzen }}/pdf">PDF</a>{% endif %}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="5" class="pusto">Brak raportów. Raport powstaje po zakończonym przebiegu albo po imporcie raportu ZAP poniżej.</td></tr>{% endfor %}</tbody></table></div>
+{% include "_stronice.html" %}
+<section id="import" class="karta">
+<h2>Import raportu spoza panelu</h2>
+<p class="drobne">Raport z ZAP Desktop, potoku CI albo od innego audytora (do 50 MB): ZAP <code>traditional-json</code> lub <code>traditional-xml</code>, SARIF 2.1.0 (GitHub code scanning, Semgrep, Trivy, CodeQL, Snyk), Nuclei (<code>-json-export</code> albo <code>-jsonl</code>) , Burp Suite (XML z „Report selected issues”) oraz Greenbone/OpenVAS (raport XML albo „CSV Results”). Format panel rozpoznaje po treści. Reguły innych skanerów dostają w rejestrze przedrostek narzędzia, a retest porównuje tylko raporty tego samego narzędzia. Panel nie uruchamia przy tym skanu. Raport dostaje datę jego wygenerowania, więc dwa kolejne raporty tej samej aplikacji można porównać i zapisać retest. Ten sam plik w projekcie importuje się raz.</p>
+{% if ROLE[u.rola] >= ROLE['operator'] %}<form method="post" action="/raporty/import" enctype="multipart/form-data" class="wiersz">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Raport <input type="file" name="plik" accept=".json,.jsonl,.sarif,.xml,.csv,application/json,text/xml,application/xml,text/csv" required></label>
+<label class="check"><input type="checkbox" name="do_rejestru" value="1" checked> od razu do rejestru</label>
+<label>od ryzyka <select name="ryzyko"><option value="3">Wysokie</option><option value="2">Średnie</option><option value="1" selected>Niskie</option><option value="0">Informacyjne</option></select></label>
+<button>Zaimportuj raport</button></form>{% else %}<p class="drobne">Rola podgląd: import niedostępny.</p>{% endif %}
+</section>
+{% endblock %}

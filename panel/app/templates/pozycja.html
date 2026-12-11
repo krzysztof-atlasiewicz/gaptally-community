@@ -1,0 +1,85 @@
+{% extends "baza.html" %}{% block tytul %}Pozycja {{ r.id }}{% endblock %}
+{% block tresc %}
+<p class="drobne"><a href="/rejestr">← Rejestr</a></p>
+<div class="naglowek"><div><h1>{{ r.nazwa }}</h1><p><span class="ryz {{ r.ryzyko }}">{{ r.ryzyko }}</span> · pozycja {{ r.id }} · <span class="ocena {{ 'trwa' if r.walidacja == 'do oceny' }}">{{ r.walidacja }}</span> · {{ r.status }}{% if lekcja %} · <a href="/lekcje/{{ lekcja[0] }}?pozycja={{ r.id }}">Lekcja: {{ lekcja[1].tytul }} ({{ lekcja[1].minuty }} min)</a>{% endif %}</p></div></div>
+<div class="siatka-2">
+<section class="karta">
+<h2>Ustalenie</h2>
+<table class="kv">
+<tr><th>Ryzyko / pewność (ZAP)</th><td><span class="ryz {{ r.ryzyko }}">{{ r.ryzyko }}</span> / {{ r.pewnosc }}</td></tr>
+<tr><th>Reguła / CWE</th><td>{{ r.plugin_id }} / {{ r.cwe }}</td></tr>
+<tr><th>System</th><td>{% if zasob %}<strong>{{ zasob.nazwa }}</strong> <span class="drobne">({{ TYPY_Z[zasob.typ] }}{% if zasob.wlasciciel_biz %}; właściciel biznesowy: {{ zasob.wlasciciel_biz }}{% endif %}{% if zasob.wlasciciel_tech %}; techniczny: {{ zasob.wlasciciel_tech }}{% endif %}{{ '; przypisany ręcznie' if r.zasob_reczny }})</span>{% else %}—{% endif %}
+{% if ROLE[u.rola] >= ROLE['operator'] %}<form method="post" action="/rejestr/{{ r.id }}/zasob" class="wiersz"><input type="hidden" name="csrf" value="{{ csrf }}"><label><span class="vh">System pozycji</span><select name="zasob"><option value="auto" {{ 'selected' if not r.zasob_reczny }}>według wzorców</option><option value="0" {{ 'selected' if r.zasob_reczny and not r.zasob_id }}>bez systemu</option>{% for zid, z in ZASOBY.items() %}<option value="{{ zid }}" {{ 'selected' if r.zasob_reczny and r.zasob_id == zid }}>{{ z.nazwa }}</option>{% endfor %}</select></label><button class="maly drugi">Ustaw</button>{% if not ZASOBY %} <a class="drobne" href="/zasoby">Dodaj systemy</a>{% endif %}</form>{% endif %}</td></tr>
+<tr><th>Cel</th><td><code>{{ r.cel }}</code></td></tr>
+<tr><th>URL</th><td class="url">{{ r.metoda }} {{ r.url }}</td></tr>
+<tr><th>Parametr</th><td>{{ r.parametr or '—' }}</td></tr>
+<tr><th>Dowód</th><td class="url">{{ r.dowod or '—' }}</td></tr>
+<tr><th>Wykryto</th><td>{{ lokalny(r.wykryto) }}{% if u.rola != 'wlasciciel' %}{% if r.przebieg_id %}, <a href="/przebiegi/{{ r.przebieg_id }}">przebieg #{{ r.przebieg_id }}</a>{% endif %}, <a href="/raporty/{{ r.raport }}">raport</a>{% endif %}</td></tr>
+{% if pl %}<tr><th>Opis</th><td>{{ pl[1] }}</td></tr>
+<tr><th>Rozwiązanie</th><td>{{ pl[2] }}{% if r.opis or r.rozwiazanie %}<details class="drobne"><summary>Oryginalny opis ze skanera</summary><p>{{ r.opis or '' }}</p><p>{{ r.rozwiazanie or '' }}</p></details>{% endif %}</td></tr>
+{% else %}<tr><th>Opis</th><td>{{ r.opis }}</td></tr>
+<tr><th>Rozwiązanie</th><td>{{ r.rozwiazanie }}</td></tr>{% endif %}
+<tr><th>CVE{% if MODUL('radar') %} (Radar Podatności){% endif %}</th><td>{% for c, f in cve %}<a href="{{ karta(c) }}" rel="noopener noreferrer">{{ c }}</a>{% if f %}: <span class="prio prio-{{ f.poziom }}">{{ f.etykieta }}</span> <span class="drobne">{{ f.podstawa|join(', ') }}{% if f.epss is not none %}; EPSS {{ '%.2f'|format(f.epss * 100) }}%{% endif %}{% if f.cvss is not none %}; CVSS {{ '%.1f'|format(f.cvss) }}{% endif %}</span>{% elif MODUL('radar') %} <span class="drobne">bez danych (<a href="/radar">Priorytety CVE</a>)</span>{% endif %}<br>{% else %}—{% endfor %}</td></tr>
+<tr><th>Jira</th><td>{% if r.jira_klucz %}<a href="{{ r.jira_url }}" rel="noopener noreferrer">{{ r.jira_klucz }}</a>{% else %}—{% endif %}</td></tr>
+{% if r.status == 'zaakceptowana' or r.akceptacja_do %}<tr><th>Akceptacja ryzyka</th><td>{% if r.akceptacja_do %}ważna do {{ r.akceptacja_do }}{% else %}bez daty ważności (ustaw ją przy kolejnej zmianie){% endif %}{% if r.srodki_kompensacyjne %}<br><span class="drobne">Środki kompensacyjne: {{ r.srodki_kompensacyjne }}</span>{% endif %}</td></tr>{% endif %}
+<tr><th>Czas pracy</th><td>{{ r.czas_min }} min{% if r.zamknieto %}; zamknięto {{ lokalny(r.zamknieto) }}{% endif %}</td></tr>
+<tr><th>Ostatnia zmiana</th><td>{{ lokalny(r.zmieniono) }} {{ r.zmienil or '' }}</td></tr>
+{% if MODUL('ksc') %}<tr><th>Lekcja</th><td>{% if lekcja %}<a href="/lekcje/{{ lekcja[0] }}?pozycja={{ r.id }}">{{ lekcja[1].tytul }}</a> <span class="drobne">({{ lekcja[1].minuty }} min, z pytaniem kontrolnym)</span>{% else %}—{% endif %}</td></tr>{% endif %}
+</table>
+{% if r.status == 'niezweryfikowane' and r.przyczyna %}<p class="ostrzezenie"><strong>Niezweryfikowane:</strong> {{ r.przyczyna }}. Ostatni pozytywny dowód zostaje w rejestrze.</p>{% endif %}
+{% if historia %}<details class="zwin" {{ 'open' if historia|length > 1 }}><summary>Historia obserwacji ({{ historia|length }})</summary>
+<div class="scroll"><table class="male"><thead><tr><th scope="col">Czas</th><th scope="col">Wynik</th><th scope="col">Źródło</th><th scope="col">Przyczyna</th></tr></thead><tbody>
+{% for o in historia %}<tr><td>{{ lokalny(o.czas) }}</td><td>{{ o.wynik }}</td><td><code>{{ o.raport }}</code></td><td>{{ o.przyczyna or '—' }}{% if o.kto %} <span class="drobne">({{ o.kto }})</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></details>{% endif %}
+</section>
+<section class="karta">
+<h2>Ocena i obsługa</h2>
+<form method="post" action="/rejestr/{{ r.id }}" class="pion pozycja-form" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% set ro = 'disabled' if ROLE[u.rola] < ROLE['operator'] %}
+  <label>Walidacja <span class="podp">Czy alert jest rzeczywistą podatnością?</span><select name="walidacja" {{ ro }}>{% for x in WALIDACJA %}<option value="{{ x }}" {{ 'selected' if r.walidacja == x }}>{{ x }}</option>{% endfor %}</select></label>
+  <label>Status obsługi <select name="status" {{ ro }}>{% for x in STATUSY %}<option value="{{ x }}" {{ 'selected' if r.status == x }}>{{ ETYKIETY.get(x, x) }}</option>{% endfor %}</select></label>
+  <label>Odpowiedzialny <input name="odpowiedzialny" value="{{ r.odpowiedzialny or '' }}" autocomplete="off" {{ ro }}></label>
+  <label>Termin naprawy <input type="date" name="termin" value="{{ r.termin or '' }}" {{ ro }}></label>
+  <label>Uwagi <textarea name="uwagi" rows="4" {{ ro }}>{{ r.uwagi or '' }}</textarea></label>
+  <fieldset id="uzasadnienie" class="warunkowe{{ ' wypelnione' if r.uzasadnienie }}"><legend>Uzasadnienie</legend>
+  <p class="drobne">Wymagane przy odroczeniu, akceptacji ryzyka i fałszywym alarmie: dlaczego, kto zdecydował i do kiedy decyzja obowiązuje. Odroczenie wymaga też nowego terminu naprawy.</p>
+  <label>Uzasadnienie decyzji <textarea name="uzasadnienie" rows="3" {{ ro }}>{{ r.uzasadnienie or '' }}</textarea></label>
+  <div class="akceptacja-pola{{ ' wypelnione' if r.akceptacja_do or r.srodki_kompensacyjne }}">
+  <label>Akceptacja ważna do <span class="podp">Wymagane przy akceptacji ryzyka, najdalej za 3 lata. Po tej dacie pozycja sama wróci do obsługi; 30 dni wcześniej panel przypomina.</span><input type="date" name="akceptacja_do" value="{{ r.akceptacja_do or '' }}" {{ ro }}></label>
+  <label>Środki kompensacyjne <span class="podp">Co ogranicza ryzyko do czasu naprawy, np. reguła WAF, dostęp tylko z VPN, monitoring</span><textarea name="srodki_kompensacyjne" rows="2" {{ ro }}>{{ r.srodki_kompensacyjne or '' }}</textarea></label>
+  </div>
+  </fieldset>
+  <fieldset id="dowod" class="warunkowe{{ ' wypelnione' if r.dowod_naprawy or r.dowod_plik or r.dowod_zatwierdzil }}"><legend>Dowód naprawy</legend>
+  <p class="drobne">Wymagany przy statusie naprawiona i zamknięta: co zmieniono i jak to sprawdzono (np. numer zmiany, wynik retestu), kto zatwierdził, zakres sprawdzenia i data. Wynik retestu w panelu („nie wykryto ponownie”) jest przesłanką, nie dowodem: pozycję zamyka osoba, która sprawdziła naprawę.</p>
+  <label>Opis dowodu <textarea name="dowod_naprawy" rows="3" {{ ro }}>{{ r.dowod_naprawy or '' }}</textarea></label>
+  <label>Zatwierdził <span class="podp">Imię i nazwisko albo rola osoby, która potwierdziła naprawę</span><input name="dowod_zatwierdzil" value="{{ r.dowod_zatwierdzil or '' }}" autocomplete="off" {{ ro }}></label>
+  <label>Zakres sprawdzenia <span class="podp">Np. retest aktywny całej aplikacji, sprawdzenie ręczne formularza logowania</span><input name="dowod_zakres" value="{{ r.dowod_zakres or '' }}" autocomplete="off" {{ ro }}></label>
+  <label>Data sprawdzenia <input type="date" name="dowod_data" value="{{ r.dowod_data or '' }}" {{ ro }}></label>
+  {% if pokrycie %}<p class="drobne"><span class="znak ok">pokrycie</span> pełny retest bez wykrycia: {{ pokrycie.raport }} ({{ lokalny(pokrycie.czas) }}).</p>
+  {% else %}<label class="check"><input type="checkbox" name="pokrycie_reczne" value="1" {{ ro }}> Pokrycie sprawdzone ręcznie: zakres sprawdzenia obejmuje to wystąpienie (brak retestu bez wykrycia po ostatnim wykryciu; sam brak alertu nie jest dowodem)</label>{% endif %}
+  {% if r.dowod_plik %}<p class="drobne">Plik: <a href="/rejestr/{{ r.id }}/dowod">{{ r.dowod_nazwa or 'dowód' }}</a> (nowy plik zastąpi obecny)</p>{% endif %}
+  <label>Plik dowodu <span class="podp">PDF, PNG, JPG albo tekst, do 10 MB</span><input type="file" name="dowod_plik" accept=".pdf,.png,.jpg,.jpeg,.txt,.log" {{ ro }}></label>
+  </fieldset>
+  <details class="zwin wiecej-pol" {{ 'open' if r.retest or r.cve }}><summary>Więcej pól: retest, czas pracy, CVE</summary>
+  <label>Data retestu <input type="date" name="retest" value="{{ r.retest or '' }}" {{ ro }}></label>
+  <label>Dodaj czas pracy (minuty) <span class="podp">Łącznie dotąd: {{ r.czas_min }} min. Liczba ujemna poprawia pomyłkę.</span><input name="czas_dodaj" inputmode="numeric" pattern="-?[0-9]{1,4}" autocomplete="off" {{ ro }}></label>
+  <label>Identyfikatory CVE <span class="podp">Oddzielone przecinkami, np. dla wersji komponentu potwierdzonej ręcznie{% if MODUL('radar') %}; priorytet na stronie „Priorytety CVE”{% endif %}.</span><input name="cve" value="{{ (r.cve or '').replace(',', ', ') }}" autocomplete="off" {{ ro }}></label>
+  </details>
+  {% if ROLE[u.rola] >= ROLE['operator'] %}<div><button>Zapisz</button></div>{% else %}<p class="drobne">Rola {{ NAZWY_RO[u.rola] }}: tylko odczyt{% if u.rola == 'wlasciciel' %}; naprawę zgłoś poniżej{% endif %}.</p>{% endif %}
+</form>
+{% if ROLE[u.rola] >= ROLE['operator'] and jira and not r.jira_klucz %}
+<form method="post" action="/rejestr/{{ r.id }}/jira" class="pion"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% if r.walidacja == 'potwierdzona' %}<button class="drugi">Utwórz zgłoszenie w Jira ({{ jira.klucz }})</button>{% else %}<p class="drobne">Zgłoszenie w Jira ({{ jira.klucz }}) można utworzyć po potwierdzeniu alertu.</p>{% endif %}
+</form>{% endif %}
+{% if u.rola in ('wlasciciel', 'operator', 'administrator') and r.status not in ('naprawiona', 'zaakceptowana', 'zamknięta') %}
+<details class="zwin" id="naprawa" {{ 'open' if u.rola == 'wlasciciel' }}><summary>Zgłoś naprawę</summary>
+<form method="post" action="/rejestr/{{ r.id }}/naprawa" class="pion"><input type="hidden" name="csrf" value="{{ csrf }}">
+<p class="drobne">Zgłoszenie zmienia status na „w naprawie” i dopisuje opis do uwag. Pozycję zamyka audytor po reteście.</p>
+<label>Co zmieniono albo co jest zaplanowane <textarea name="opis" rows="3" maxlength="2000" required minlength="10"></textarea></label>
+<label>Planowana data naprawy <input type="date" name="planowany"></label>
+<label>Odpowiedzialny <input name="odpowiedzialny" maxlength="200" value="{{ r.odpowiedzialny or '' }}"></label>
+<div><button class="drugi">Zgłoś naprawę</button></div></form></details>{% endif %}
+</section>
+</div>
+{% endblock %}

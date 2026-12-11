@@ -1,0 +1,18 @@
+# Skan pasywny GapTally ZAP w GitLab CI (etap po wdrożeniu na środowisko testowe).
+# Runner typu shell z tagiem "gaptally" na serwerze skanującym (panel słucha tylko na localhost,
+# więc runner w kontenerze Dockera go nie zobaczy). Wymaga python3 na serwerze.
+# Zmienne CI/CD (masked, protected): GAPTALLY_URL, GAPTALLY_TOKEN.
+stages: [wdrozenie, skan]
+
+skan-gaptally:
+  stage: skan
+  tags: [gaptally]
+  timeout: 2h 30m
+  script:
+    - python3 tools/api/gaptally_ci.py --cel sklep --plan pasywny --prog wysokie --raport zap.json
+  artifacts:
+    when: always
+    paths: [zap.json]
+    expire_in: 30 days
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

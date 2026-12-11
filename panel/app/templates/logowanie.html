@@ -1,0 +1,17 @@
+{% extends "baza.html" %}{% block tytul %}Logowanie{% endblock %}
+{% block tresc %}
+<section class="karta waska">
+<p class="logo-duze"><span class="mark" aria-hidden="true">G</span>ZAP Panel</p>
+<h1>Logowanie</h1>
+{% if sso_nazwa %}<p><a class="przycisk szeroki" href="/sso/start">Zaloguj przez {{ sso_nazwa }}</a></p>
+<p class="drobne lub">{% if tylko_admin_haslem %}Hasłem logują się tylko administratorzy (dostęp awaryjny).{% else %}albo loginem i hasłem panelu{% endif %}</p>{% endif %}
+<form method="post" action="/logowanie" class="pion">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Login <input name="login" autocomplete="username" required autofocus></label>
+  <label>Hasło <input type="password" name="haslo" autocomplete="current-password" required></label>
+  {% if ldap_nazwa %}<p class="drobne">Konto domenowe ({{ ldap_nazwa }}): login i hasło z domeny.</p>{% endif %}
+  <button{% if sso_nazwa %} class="drugi"{% endif %}>Zaloguj hasłem</button>
+</form>
+<p class="drobne">Po 5 nieudanych próbach konto jest blokowane na 15 minut. Sesja wygasa po 30 minutach bezczynności.</p>
+</section>
+{% endblock %}

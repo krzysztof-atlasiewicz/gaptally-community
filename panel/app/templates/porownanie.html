@@ -1,0 +1,46 @@
+{% extends "baza.html" %}{% block tytul %}Porównanie przebiegów{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Porównanie przebiegów</h1>
+<p class="opis">Porównuje wystąpienia alertów (reguła, adres, metoda, parametr) w dwóch raportach JSON. Brak alertu w późniejszym raporcie to sygnał, że podatność usunięto, ale nie dowód: retest zapisuje się tylko wtedy, gdy raport B jest późniejszy i ma co najmniej taki sam plan.</p></div></div>
+{% if raporty|length < 2 %}
+<p class="info">Do porównania potrzebne są co najmniej dwa raporty JSON. <a href="/skan">Uruchom kolejny skan</a>.</p>
+{% else %}
+<form method="get" action="/porownanie" class="wiersz karta">
+  <label>Raport A (wcześniejszy) <select name="a">{% for r in raporty %}<option {{ 'selected' if r == wa }}>{{ r }}</option>{% endfor %}</select></label>
+  <label>Raport B (późniejszy) <select name="b">{% for r in raporty %}<option {{ 'selected' if r == wb }}>{{ r }}</option>{% endfor %}</select></label>
+  <button>Porównaj</button>
+</form>
+{% endif %}
+{% if w %}
+<div class="liczniki">
+  <a href="#nowe"><span class="drobne">Nowe w B</span><span class="liczba-duza">{{ w.nowe|length }}</span></a>
+  <a href="#zniknely"><span class="drobne">Nieobecne w B</span><span class="liczba-duza">{{ w.zniknely|length }}</span></a>
+  <a href="#bez-zmian"><span class="drobne">Bez zmian</span><span class="liczba-duza">{{ w.bez_zmian|length }}</span></a>
+  <a href="/raporty/{{ w.b.rdzen }}"><span class="drobne">Plan A / B</span><span class="liczba-duza">{{ w.plan_a[:3] }}/{{ w.plan_b[:3] }}</span></a>
+</div>
+{% if ROLE[u.rola] >= ROLE['operator'] %}
+<section class="nastepny">
+  <div><p class="etyk">Retest w rejestrze</p>
+  {% if w.retest_mozliwy %}<p>Pozycje rejestru nieobecne w B dostaną status „nie wykryto ponownie” i dzisiejszą datę retestu; zamyka je osoba, która sprawdziła naprawę, z dowodem. Pozycje naprawione albo niewykryte, ale obecne w B, wrócą do „otwarta”. Gdy B nie może potwierdzić braku podatności (niepełny skan, host poza raportem albo z błędem skanu), nieobecne pozycje dostaną status „niezweryfikowane” i zostaną otwarte.</p>
+  {% if not w.kompletnosc_a.pelny %}<p class="ostrzezenie">Raport A jest niepełny ({{ w.kompletnosc_a.powod }}): jako A wybierz ostatni pełny raport, inaczej retest nie obejmie pozycji, których A nie zawiera.</p>{% endif %}{% set kb = w.kompletnosc_b %}{% if not kb.pelny %}<p class="ostrzezenie">Raport B jest niepełny: {{ kb.powod }}. Retest nie zamknie żadnej pozycji.</p>{% endif %}{% if kb.bledy %}<p class="ostrzezenie">Hosty z błędem skanu w B: {% for h, o in kb.bledy.items() %}{{ h }} ({{ o }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+  {% else %}<p>Niedostępny: raport B musi być późniejszy od A i pochodzić z planu aktywnego albo tego samego planu co A (skan pasywny nie wykrywa podatności ze skanu aktywnego).</p>{% endif %}</div>
+  {% if w.retest_mozliwy %}
+  <details class="potwierdz"><summary class="przycisk zolty">Zapisz retest…</summary><div class="potwierdz-pole"><p>Zmienić statusy w rejestrze na podstawie porównania {{ w.a.rdzen }} → {{ w.b.rdzen }}? Każda zmiana trafi do dziennika.</p>
+  <form method="post" action="/porownanie/retest"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="a" value="{{ w.a.rdzen }}"><input type="hidden" name="b" value="{{ w.b.rdzen }}"><label>Skan B był niepełny? <span class="podp">Wpisz powód (np. błąd logowania, niedostępny host, zawężony zakres), a nieobecne pozycje dostaną „niezweryfikowane” zamiast „nie wykryto ponownie”.</span><input name="niepelny" maxlength="300" autocomplete="off"></label><button>Tak, zapisz retest</button></form></div></details>
+  {% endif %}
+</section>
+{% endif %}
+{% for id, tytul, lista in [('nowe', 'Nowe w raporcie B', w.nowe), ('zniknely', 'Nieobecne w raporcie B (kandydaci na naprawione)', w.zniknely), ('bez-zmian', 'Bez zmian', w.bez_zmian)] %}
+<section class="karta" id="{{ id }}">
+<h2>{{ tytul }} ({{ lista|length }})</h2>
+{% if lista %}
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Ryzyko</th><th role="columnheader" scope="col">Alert</th><th role="columnheader" scope="col">Adres</th><th role="columnheader" scope="col">Parametr</th><th role="columnheader" scope="col">Rejestr</th></tr></thead><tbody role="rowgroup">
+{% for x in lista %}<tr role="row"><td role="cell" data-l="Ryzyko"><span class="ryz {{ x.ryzyko }}">{{ x.ryzyko }}</span></td><td role="cell" data-l="Alert">{{ x.nazwa }}</td>
+<td role="cell" data-l="Adres" class="url" title="{{ x.url }}">{{ x.metoda }} {{ (x.url|sciezka_url)|truncate(90, True, '…', 0) }}</td><td role="cell" data-l="Parametr">{{ x.parametr }}</td>
+<td role="cell" data-l="Rejestr">{% if x.rejestr %}<a href="/rejestr/{{ x.rejestr.id }}">#{{ x.rejestr.id }}</a> <span class="drobne">{{ x.rejestr.status }}</span>{% else %}<span class="drobne">brak</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="drobne">Brak.</p>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

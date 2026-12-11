@@ -1,0 +1,36 @@
+{% extends "baza.html" %}{% block tytul %}Harmonogram{% endblock %}
+{% block tresc %}
+<div class="naglowek"><div><h1>Harmonogram cyklicznych skanów</h1>
+<p class="opis">W wybrane dni o wybranej godzinie (czas polski) panel dobiera autoryzację ważną o tej godzinie i dodaje start do <a href="/skan#kolejka">kolejki</a>. Bez ważnej autoryzacji start jest pomijany, a osoby z włączonymi powiadomieniami dostają wiadomość. Harmonogram nigdy nie poszerza zakresu ani okna autoryzacji.</p></div></div>
+{% if ROLE[u.rola] >= ROLE['operator'] %}
+<details class="karta" {{ 'open' if not lista }}>
+<summary><h2>Nowy harmonogram</h2></summary>
+{% if not cele %}<p>Najpierw <a href="/zakres">zapisz cel</a>.</p>{% else %}
+<form method="post" action="/harmonogram" class="siatka-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Cel <select name="cel">{% for c in cele %}<option value="{{ c.nazwa }}">{{ c.nazwa }} ({{ c.url }})</option>{% endfor %}</select></label>
+  <label>Plan <select name="plan"><option value="pasywny">pasywny</option>{% if u.rola == 'administrator' %}<option value="aktywny">aktywny</option>{% endif %}</select></label>
+  <label>Profil <select name="profil">{% for k, p in profile.items() %}<option value="{{ k }}">{{ p.nazwa }}</option>{% endfor %}</select></label>
+  <label>Godzina <span class="podp">czas polski</span><input type="time" name="godzina" required value="02:00"></label>
+  <fieldset class="szablony cala"><legend>Dni tygodnia</legend>
+  <div class="dni">{% for d in DNI %}<label class="check"><input type="checkbox" name="dni" value="{{ loop.index }}" {{ 'checked' if loop.index <= 5 }}> {{ d }}</label>{% endfor %}</div></fieldset>
+  {% if u.rola == 'administrator' %}<label class="check cala"><input type="checkbox" name="potwierdzam_aktywny" value="1"> Dla planu aktywnego: potwierdzam pisemną akceptację cyklicznego skanu aktywnego i dostępność kontaktu awaryjnego.</label>{% endif %}
+  <div class="cala"><button>Zapisz harmonogram</button></div>
+</form>{% endif %}
+</details>
+{% endif %}
+<div class="scroll"><table class="stos" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Nr</th><th role="columnheader" scope="col">Stan</th><th role="columnheader" scope="col">Cel i plan</th><th role="columnheader" scope="col">Kiedy</th><th role="columnheader" scope="col">Ostatnie uruchomienie</th><th role="columnheader" scope="col">Dodał</th><th role="columnheader" scope="col"><span class="vh">Akcje</span></th></tr></thead><tbody role="rowgroup">
+{% for h in lista %}<tr role="row" id="harm-{{ h.id }}" class="{{ '' if h.aktywny else 'wyszarz' }}">
+<td role="cell" data-l="Nr">{{ h.id }}</td>
+<td role="cell" data-l="Stan">{% if h.aktywny %}<span class="znak ok">włączony</span>{% else %}<span class="ocena">wyłączony</span>{% endif %}</td>
+<td role="cell" data-l="Cel i plan">{{ h.cel }} · {{ h.plan }} · {{ profile[h.profil or 'standardowy'].nazwa }}</td>
+<td role="cell" data-l="Kiedy">{% for d in h.dni.split(',') %}{{ DNI[d|int - 1] }}{{ ', ' if not loop.last }}{% endfor %} o {{ h.godzina }}</td>
+<td role="cell" data-l="Ostatnie">{{ h.wynik or '—' }}</td>
+<td role="cell" data-l="Dodał">{{ h.utworzyl }}<br><span class="drobne">{{ lokalny(h.utworzono) }}</span></td>
+<td role="cell" data-l="">{% if u.rola == 'administrator' or (u.rola == 'operator' and h.plan == 'pasywny') %}
+<div class="akcje"><form method="post" action="/harmonogram/{{ h.id }}/{{ 'wylacz' if h.aktywny else 'wlacz' }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly drugi">{{ 'Wyłącz' if h.aktywny else 'Włącz' }}</button></form>
+<details class="potwierdz"><summary class="przycisk maly niebezp-obrys">Usuń…</summary><div class="potwierdz-pole"><p>Usunąć harmonogram {{ h.id }}? Pozycje już dodane do kolejki zostaną.</p>
+<form method="post" action="/harmonogram/{{ h.id }}/usun"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="maly niebezp">Tak, usuń</button></form></div></details></div>
+{% endif %}</td></tr>
+{% else %}<tr role="row"><td role="cell" colspan="7" class="pusto">Brak harmonogramów.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}
