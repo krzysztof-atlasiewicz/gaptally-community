@@ -15,6 +15,7 @@ Zgodny z Pythonem 3.9 (Oracle Linux 9). Zależności: biblioteka standardowa + P
 """
 import datetime as dt
 import fcntl
+import ipaddress
 import json
 import logging
 import os
@@ -31,10 +32,12 @@ from urllib.parse import urlsplit
 
 import yaml
 
-WERSJA = "1.4.0"
+WERSJA = "1.5.0"
 KONTENER = "gtz-zap"
 KONTENER_SPISU = "gtz-harvester"   # 1.0.0-rc5: bierny spis powierzchni (moduł Harvester), tylko GET/HEAD
 KONTENER_WCAG = "gtz-wcag"         # 1.0.0-rc6: badanie dostępności (axe-core w Chromium), tylko GET/HEAD
+KONTENER_NARZEDZI = "gtz-narzedzia"  # 1.5.0: moduł Skanery sieciowe (testssl.sh, Nuclei, naabu)
+NARZEDZIA = ("testssl", "certyfikaty", "nuclei", "naabu")
 #: silnik kontenerów: "docker" albo "podman" (0.10: Podman bez roota, konto wykonawcy bez grupy docker);
 #: pełna ścieżka programu ustalana przy starcie, nie zależy od PATH w chwili wywołania
 DOCKER = shutil.which("docker") or "/usr/bin/docker"
@@ -44,14 +47,15 @@ PLANY = ("pasywny", "aktywny")
 POLECENIA = (
     "stan", "skan_start", "skan_stop", "obraz_pobierz", "obraz_wersja",
     "obraz_przelacz", "obraz_powrot", "zdrowie", "spis_start", "spis_stop", "wcag_start", "wcag_stop",
+    "narzedzia_start", "narzedzia_stop",
 )
-TYLKO_SKANOWANIE = ("skan_start", "spis_start", "wcag_start", "obraz_pobierz", "obraz_przelacz", "obraz_powrot")
+TYLKO_SKANOWANIE = ("skan_start", "spis_start", "wcag_start", "narzedzia_start", "obraz_pobierz", "obraz_przelacz", "obraz_powrot")
 START = time.time()
 _ZDROWIE = {"czas": 0.0, "wynik": None}
 
 KONF = {}
 BLOKADA = threading.Lock()
-STAN = {"skan": None, "aktualizacja": None, "spis": None, "wcag": None}
+STAN = {"skan": None, "aktualizacja": None, "spis": None, "wcag": None, "narzedzia": None}
 RE_SCIEZKA_WYL = re.compile(r"^/[A-Za-z0-9._~%/-]{0,200}$")
 RE_TEKST_ARG = re.compile(r"^[^\x00-\x1f\x7f]{1,200}$")
 # 0.14.1: wspólna blokada ciężkich zadań hosta (np. cykl Radaru Podatności na tym samym serwerze)
@@ -125,6 +129,10 @@ def obraz_wcag():
     return KONF.get("wcag_obraz", "localhost/gaptally-wcag:biezacy")
 
 
+def obraz_narzedzi():
+    return KONF.get("narzedzia_obraz", "localhost/gaptally-narzedzia:biezacy")
+
+
 def _trwa(klucz, kontener):
     return bool(STAN.get(klucz) and STAN[klucz].get("status") == "trwa") or kontener_istnieje(kontener)
 
@@ -135,6 +143,8 @@ def zajety_modulem():
         return "trwa spis powierzchni (Rozpoznanie)"
     if _trwa("wcag", KONTENER_WCAG):
         return "trwa badanie dostępności"
+    if _trwa("narzedzia", KONTENER_NARZEDZI):
+        return "trwa skan narzędziem sieciowym"
     return None
 
 
@@ -891,6 +901,8 @@ def stan(_p):
     s["siec"] = KONF["siec"]  # 0.17: kreator rozpoznaje laboratorium i maszynę audytu
     s["spis_obraz"] = obraz_id(obraz_spisu())  # 1.0.0-rc5: moduł Harvester zainstalowany
     s["wcag_obraz"] = obraz_id(obraz_wcag())   # 1.0.0-rc6: moduł WCAG zainstalowany
+    s["narzedzia_obraz"] = obraz_id(obraz_narzedzi())   # 1.5.0: moduł Skanery sieciowe zainstalowany
+    s["dozwolone_sieci"] = KONF.get("dozwolone_sieci", [])
     return s
 
 
@@ -933,11 +945,135 @@ def zdrowie(_p):
     return w
 
 
+# --------------------------------------------------------------------------- 1.5.0: moduł Skanery sieciowe
+RE_HOST = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$")
+
+
+def dozwolone_hosty():
+    """Hosty z dozwolonych celów (prefiksów URL) i jawne sieci administratora („dozwolone_sieci”, CIDR)."""
+    hosty = {(urlsplit(c).hostname or "").lower() for c in KONF["dozwolone_cele"]} - {""}
+    sieci = []
+    for s in KONF.get("dozwolone_sieci", []):
+        try:
+            sieci.append(ipaddress.ip_network(s, strict=False))
+        except ValueError:
+            continue
+    return hosty, sieci
+
+
+def cel_hosta_dozwolony(cel):
+    """„host” albo „host:port”; host z dozwolonych celów albo adres IP w dozwolonej sieci."""
+    if not isinstance(cel, str) or len(cel) > 260:
+        return False
+    host, _, port = cel.rpartition(":") if cel.count(":") == 1 else (cel, "", "")
+    if port and (not port.isdigit() or not 0 < int(port) < 65536):
+        return False
+    hosty, sieci = dozwolone_hosty()
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return bool(RE_HOST.match(host)) and host.lower() in hosty
+    return host in hosty or any(ip in s for s in sieci)
+
+
+def _nadzor_narzedzi(nr, log_sciezka, stop_o):
+    kod = _czekaj_na_kontener("narzedzia", KONTENER_NARZEDZI, log_sciezka, stop_o)
+    katalog = os.path.join(KONF["dane"], "narzedzia", "zadanie-%d" % nr)
+    pliki = sorted(n for n in os.listdir(katalog) if re.match(r"^[a-z0-9-]+\.jsonl?$", n)) if os.path.isdir(katalog) else []
+    with BLOKADA:
+        STAN["narzedzia"].update({"status": "zakonczony", "koniec": iso(teraz()), "kod": kod, "pliki": pliki})
+        zapisz_stan()
+    LOG.info("zadanie narzędzia %s zakończone, kod %s", nr, kod)
+
+
+def narzedzia_start(p):
+    """testssl.sh, sprawdzenie certyfikatu, Nuclei (bezpieczne szablony) albo naabu (skan połączeniowy) na celach
+    w obrębie dozwolonych celów wykonawcy. Autoryzację (z oknem i trybem) sprawdza panel."""
+    narz = p.get("narzedzie")
+    if narz not in NARZEDZIA:
+        raise Odmowa("nieznane narzędzie")
+    nr = p.get("zadanie")
+    if not _liczba(nr) or nr <= 0:
+        raise Odmowa("zadanie musi być dodatnią liczbą całkowitą")
+    cele = p.get("cele")
+    if not isinstance(cele, list) or not 1 <= len(cele) <= 256 or len(set(cele)) != len(cele):
+        raise Odmowa("cele: od 1 do 256 różnych celów")
+    if narz == "nuclei":
+        zle = [c for c in cele if not (isinstance(c, str) and re.match(r"^https?://[A-Za-z0-9.:\[\]-]+(/[A-Za-z0-9._~%/-]{0,300})?$", c)
+                                       and _w_celu(c, KONF["dozwolone_cele"]))]
+    else:
+        zle = [c for c in cele if not cel_hosta_dozwolony(c)]
+    if zle:
+        raise Odmowa("cele spoza dozwolonych celów wykonawcy: %s" % ", ".join(str(z)[:80] for z in zle[:5]))
+    porty = p.get("porty", "top100")
+    if porty not in ("top100", "top1000", "pelne"):
+        raise Odmowa("porty: top100, top1000 albo pelne")
+    tagi = p.get("tagi") or []   # 1.5.0: zawężenie szablonów Nuclei do technologii (wykluczenia niebezpiecznych tagów zostają)
+    if not isinstance(tagi, list) or len(tagi) > 12 or not all(isinstance(x, str) and re.match(r"^[a-z0-9][a-z0-9-]{0,29}$", x) for x in tagi):
+        raise Odmowa("tagi: najwyżej 12 tagów z małych liter, cyfr i myślników")
+    minut = int(KONF["max_minut"].get("narzedzia", 120))
+    stop_o = teraz() + dt.timedelta(minutes=minut)
+    if p.get("stop_o"):
+        try:
+            zadany = dt.datetime.fromisoformat(p["stop_o"])
+        except (TypeError, ValueError):
+            raise Odmowa("niepoprawne stop_o")
+        if zadany.tzinfo is None or zadany <= teraz():
+            raise Odmowa("niepoprawna godzina zatrzymania")
+        stop_o = min(stop_o, zadany)
+    obraz = obraz_narzedzi()
+    if not obraz_id(obraz):
+        raise Odmowa("brak obrazu modułu Skanery sieciowe (%s); zaktualizuj instalację" % obraz)
+    with BLOKADA:
+        if zajety_modulem():
+            raise Odmowa(zajety_modulem())
+        if (STAN["skan"] and STAN["skan"].get("status") == "trwa") or kontener_istnieje():
+            raise Odmowa("trwa skan")
+        katalog = os.path.join(KONF["dane"], "narzedzia")
+        os.makedirs(katalog, exist_ok=True)
+        if os.path.exists(os.path.join(katalog, "zadanie-%d" % nr)):
+            raise Odmowa("zadanie %d już istnieje" % nr)
+        kod, out, err = docker(
+            "run", "-d", "--name", KONTENER_NARZEDZI, "--network", KONF["siec"], *log_kontenera(),
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
+            "--tmpfs", "/tmp:size=512m",  # nosec B108: tmpfs wewnątrz kontenera, nie katalog hosta
+            "--memory", "1g", "--pids-limit", "512", "-e", "TZ=Europe/Warsaw",
+            *(["--userns", "keep-id:uid=10001,gid=10001"] if podman() else ["--user", "%d:%d" % (os.getuid(), os.getgid())]),
+            "--label", "gaptally.narzedzia=%d" % nr,
+            "-v", "%s:/wyniki:rw,z" % katalog,
+            obraz, narz, "/wyniki/zadanie-%d" % nr, "--porty", porty, *(["--tagi", ",".join(tagi)] if tagi and narz == "nuclei" else []), "--", *cele,
+            timeout=120)
+        log_sciezka = os.path.join(katalog, "zadanie-%d.log" % nr)
+        STAN["narzedzia"] = {"zadanie": nr, "narzedzie": narz, "cele": len(cele), "obraz_id": obraz_id(obraz), "start": iso(teraz()),
+                             "stop_o": iso(stop_o), "status": "trwa", "kod": None, "koniec": None, "pliki": [], "zatrzymanie": None}
+        if kod != 0:
+            with open(log_sciezka, "w", encoding="utf-8") as f:
+                f.write(err + "\n")
+            STAN["narzedzia"].update({"status": "zakonczony", "kod": 125, "koniec": iso(teraz())})
+            zapisz_stan()
+            return {"uruchomiono": False, "kod": 125, "blad": err[-500:]}
+        zapisz_stan()
+    threading.Thread(target=_nadzor_narzedzi, args=(nr, log_sciezka, stop_o), daemon=True).start()
+    return {"uruchomiono": True, "stop_o": iso(stop_o)}
+
+
+def narzedzia_stop(_p):
+    if not kontener_istnieje(KONTENER_NARZEDZI):
+        raise Odmowa("nie trwa żaden skan narzędziem sieciowym")
+    with BLOKADA:
+        if STAN.get("narzedzia"):
+            STAN["narzedzia"]["zatrzymanie"] = "ręczne (panel)"
+            zapisz_stan()
+    kod, _, err = docker("stop", "-t", "10", KONTENER_NARZEDZI, timeout=60)
+    return {"zatrzymano": kod == 0, "blad": err or None}
+
+
 OBSLUGA = {
     "stan": stan, "zdrowie": zdrowie, "skan_start": skan_start, "skan_stop": skan_stop,
     "obraz_pobierz": obraz_pobierz, "obraz_wersja": obraz_wersja,
     "obraz_przelacz": obraz_przelacz, "obraz_powrot": obraz_powrot,
     "spis_start": spis_start, "spis_stop": spis_stop, "wcag_start": wcag_start, "wcag_stop": wcag_stop,
+    "narzedzia_start": narzedzia_start, "narzedzia_stop": narzedzia_stop,
 }
 
 
@@ -993,6 +1129,14 @@ def odtworz_stan():
                              daemon=True).start()
         else:
             w.update({"status": "zakonczony", "kod": -1, "koniec": iso(teraz()), "zatrzymanie": "utracony po restarcie"})
+    n = STAN.get("narzedzia")
+    if n and n.get("status") == "trwa":
+        if kontener_istnieje(KONTENER_NARZEDZI):
+            sciezka_logu = os.path.join(KONF["dane"], "narzedzia", "zadanie-%d.log" % n["zadanie"])
+            threading.Thread(target=_nadzor_narzedzi, args=(n["zadanie"], sciezka_logu, dt.datetime.fromisoformat(n["stop_o"])),
+                             daemon=True).start()
+        else:
+            n.update({"status": "zakonczony", "kod": -1, "koniec": iso(teraz()), "zatrzymanie": "utracony po restarcie"})
     s = STAN.get("skan")
     if s and s.get("status") == "trwa":
         if kontener_istnieje():

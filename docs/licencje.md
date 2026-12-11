@@ -6,6 +6,8 @@ Zasady są w [LICENCJA.md](../LICENCJA.md). Tu jest wykaz plików modułów na l
 | Moduł | Pliki |
 | --- | --- |
 | Dostępność z monitorem WCAG | panel/app/mod_dostepnosc.py, panel/app/dostepnosc.py, panel/app/monitor_wcag.py, panel/app/wcag_reczne.py, panel/app/trasy/dostepnosc.py, szablony dostepnosc*.html i pomoc/dostepnosc.html, moduly/wcag/ |
+| Asystent AI (od 1.5.0) | panel/app/mod_asystent.py, panel/app/asystent.py, panel/app/llm.py, panel/app/trasy/asystent.py, szablon asystent.html i pomoc/asystent.html |
+| Skanery sieciowe (od 1.5.0) | panel/app/mod_skanery.py, panel/app/skanery.py, panel/app/trasy/skanery.py, szablon skanery.html i pomoc/skanery.html, obraz moduly/narzedzia (skrypt gtz-narzedzia; testssl.sh, Nuclei, nuclei-templates i naabu na własnych licencjach, opis w moduly/narzedzia/ZRODLO) |
 | Skany Greenbone z panelu (od 1.4.0) | panel/app/mod_greenbone.py, panel/app/gmp.py, panel/app/greenbone_zadania.py, panel/app/trasy/greenbone.py, szablon greenbone.html i pomoc/greenbone.html |
 | Panel koordynatora (od 1.4.0) | panel/app/mod_koordynator.py, panel/app/koordynator.py, panel/app/trasy/koordynator.py, szablon koordynator.html i pomoc/koordynator.html |
 | Raport KSC/NIS2 i lekcje | panel/app/mod_ksc.py, panel/app/raport_ksc.py, panel/app/lekcje.py, panel/app/trasy/ksc.py, szablony raport_ksc*.html i lekcj*.html |

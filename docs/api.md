@@ -91,7 +91,7 @@ curl -sS -H "$H" "$GAPTALLY_URL/api/v1/przebiegi/57/alerty?prog=srednie" | jq '.
 
 ## Wysyłka raportów skanerów z CI (od 1.0.0-rc17)
 
-`POST /api/v1/raporty` przyjmuje w treści żądania surowy plik raportu (do 50 MB): ZAP (JSON, XML), SARIF 2.1.0 (Semgrep, Trivy, CodeQL, GitHub code scanning, Snyk), Nuclei (JSON, JSONL) albo Burp Suite (XML). Format panel rozpoznaje po treści, nazwę pliku podaje nagłówek `X-Nazwa-Pliku`. Działa też w trybie Rejestr, bez skanera.
+`POST /api/v1/raporty` przyjmuje w treści żądania surowy plik raportu (do 50 MB): ZAP (JSON, XML), SARIF 2.1.0 (Semgrep, Trivy, CodeQL, GitHub code scanning, Snyk), Nuclei (JSON, JSONL), Burp Suite (XML), Greenbone/OpenVAS (XML, CSV), Nmap (XML), testssl.sh (JSON) , naabu (JSONL) albo Trivy (JSON). Format panel rozpoznaje po treści, nazwę pliku podaje nagłówek `X-Nazwa-Pliku`. Działa też w trybie Rejestr, bez skanera.
 
 Parametry:
 

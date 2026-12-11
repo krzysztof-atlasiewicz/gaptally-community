@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 LOG = logging.getLogger("gaptally.moduly")
 GRUPA = "gaptally.moduly"
-WBUDOWANE = ("mod_dostepnosc", "mod_greenbone", "mod_koordynator", "mod_ksc", "mod_radar", "mod_rozpoznanie")
+WBUDOWANE = ("mod_asystent", "mod_dostepnosc", "mod_greenbone", "mod_koordynator", "mod_skanery", "mod_ksc", "mod_radar", "mod_rozpoznanie")
 
 
 @dataclass(frozen=True)

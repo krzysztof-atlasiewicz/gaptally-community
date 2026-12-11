@@ -79,6 +79,29 @@ def _sprawdz_url(u: str, pole: str):
         raise BladZakresu("%s musi kończyć się ukośnikiem / (adres katalogu)." % pole)
 
 
+def sprawdz_cel_sieciowy(c: str):
+    """1.5.0: cel autoryzacji skanerów sieciowych (Greenbone, naabu, testssl.sh): nazwa hosta, adres IP albo sieć CIDR
+    (IPv4 najwyżej /16, IPv6 najwyżej /48). Nie dotyczy skanów ZAP, które wymagają adresu URL."""
+    import ipaddress
+    if not c or any(ch in c for ch in "'\"\n\r\t <>\\,;"):
+        raise BladZakresu("Cel: podaj adres URL, nazwę hosta, adres IP albo sieć CIDR.")
+    if "/" in c:
+        try:
+            s = ipaddress.ip_network(c, strict=True)
+        except ValueError:
+            raise BladZakresu("Cel: niepoprawna sieć CIDR (adres sieci i długość prefiksu, np. 10.20.0.0/24).")
+        if s.prefixlen < (16 if s.version == 4 else 48):
+            raise BladZakresu("Cel: sieć jest za duża (najwyżej /16 dla IPv4 i /48 dla IPv6).")
+        return
+    try:
+        ipaddress.ip_address(c)
+        return
+    except ValueError:
+        pass
+    if not RE_HOST.match(c):
+        raise BladZakresu("Cel: niepoprawna nazwa hosta.")
+
+
 #: gotowe wyłączenia: (etykieta, wzorzec ścieżki po prefiksie). Wielkość liter: warianty wpisane wprost,
 #: bo flagi (?i) w środku wzorca Java i Python traktują różnie.
 SZABLONY_WYLACZEN = {

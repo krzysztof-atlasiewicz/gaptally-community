@@ -370,8 +370,10 @@ def _xml_na_json(dane: bytes) -> dict:
         return formaty_raportow.z_burp(korzen)
     if korzen.tag in ("report", "get_reports_response"):       # 1.2.0: Greenbone / OpenVAS
         return formaty_raportow.z_greenbone_xml(korzen)
+    if korzen.tag == "nmaprun":                                 # 1.5.0: Nmap -oX
+        return formaty_raportow.z_nmap_xml(korzen)
     if korzen.tag != "OWASPZAPReport":
-        raise BladRaportu("Plik XML nie jest raportem ZAP (OWASPZAPReport), Greenbone (report) ani eksportem Burp Suite (issues).")
+        raise BladRaportu("Plik XML nie jest raportem ZAP (OWASPZAPReport), Greenbone (report), Nmap (nmaprun) ani eksportem Burp Suite (issues).")
     dok = {"@version": korzen.get("version", ""), "@generated": korzen.get("generated", ""), "site": []}
     for site in korzen.findall("site"):
         alerty = []
@@ -456,21 +458,27 @@ def importuj_raport_zap(dane: bytes, nazwa_pliku: str, projekt: int, kto: str) -
         # rc16: rozpoznanie formatu po treści, nie po nazwie pliku
         if isinstance(obj, dict) and isinstance(obj.get("runs"), list):
             dok, fmt = formaty_raportow.z_sarif(obj), "sarif"
+        elif formaty_raportow.czy_naabu(obj) or (isinstance(obj, list) and obj and formaty_raportow.czy_naabu(obj[0])):
+            dok, fmt = formaty_raportow.z_naabu(obj if isinstance(obj, list) else [obj]), "naabu"
+        elif formaty_raportow.czy_trivy(obj):
+            dok, fmt = formaty_raportow.z_trivy(obj), "trivy"
+        elif formaty_raportow.czy_testssl(obj):
+            dok, fmt = formaty_raportow.z_testssl(obj), "testssl"
         elif formaty_raportow.czy_nuclei(obj) or (isinstance(obj, list) and obj and formaty_raportow.czy_nuclei(obj[0])):
             dok, fmt = formaty_raportow.z_nuclei(obj if isinstance(obj, list) else [obj]), "nuclei"
         else:
             dok, fmt = _sprawdz_json_zap(obj), "json"
     elif poczatek == b"<":
         dok = _xml_na_json(dane)
-        fmt = {"Burp Suite": "burp", "Greenbone": "greenbone"}.get(dok.get("@narzedzie_nazwa"), "xml")
+        fmt = {"Burp Suite": "burp", "Greenbone": "greenbone", "Nmap": "nmap"}.get(dok.get("@narzedzie_nazwa"), "xml")
     else:
         try:
             tekst = dane.decode("utf-8-sig")
         except UnicodeDecodeError:
             tekst = ""
         if not formaty_raportow.czy_greenbone_csv(tekst):
-            raise BladRaportu("Obsługiwane są raporty ZAP (JSON, XML), SARIF 2.1.0, Nuclei (JSON, JSONL), Burp Suite (XML) "
-                              "i Greenbone/OpenVAS (XML, CSV).")
+            raise BladRaportu("Obsługiwane są raporty ZAP (JSON, XML), SARIF 2.1.0, Nuclei (JSON, JSONL), Burp Suite (XML), "
+                              "Greenbone/OpenVAS (XML, CSV), Nmap (XML), testssl.sh (JSON), naabu (JSONL) i Trivy (JSON).")
         dok, fmt = formaty_raportow.z_greenbone_csv(tekst), "greenbone"
     wystapien = sum(max(1, len(a["instances"])) for s in dok["site"] for a in s["alerts"])
     if wystapien > MAKS_WYSTAPIEN:

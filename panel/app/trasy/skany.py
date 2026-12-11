@@ -117,8 +117,11 @@ def autoryzacja_dodaj(request: Request, u=Depends(ADMIN), cel: str = Form(...), 
                       zgoda: UploadFile | str | None = File(None)):
     zal = None
     try:
-        plany._sprawdz_url(cel.strip(), "Cel")
-        projekty.sprawdz_adres(u["projekt"], cel.strip(), "Cel autoryzacji")
+        if "://" in cel:
+            plany._sprawdz_url(cel.strip(), "Cel")
+            projekty.sprawdz_adres(u["projekt"], cel.strip(), "Cel autoryzacji")
+        else:
+            plany.sprawdz_cel_sieciowy(cel.strip())   # 1.5.0: host, IP albo sieć CIDR dla skanerów sieciowych i Greenbone
         if tryb not in ("pasywny", "aktywny"):
             raise plany.BladZakresu("Tryb musi być pasywny albo aktywny.")
         t_od, t_do = z_formularza(od), z_formularza(do)

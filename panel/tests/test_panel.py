@@ -48,7 +48,7 @@ STAN = {"skan": None, "aktualizacja": None, "obrazy": {"biezacy": "sha256:aa", "
         "dozwolone_cele": [URL], "max_minut": {"pasywny": 30, "aktywny": 95}}
 
 
-ZDROWIE = {"wersja_wykonawcy": "1.4.0", "dziala_s": 3600, "docker": {"ok": True, "wersja": "27.0", "blad": None},
+ZDROWIE = {"wersja_wykonawcy": "1.5.0", "dziala_s": 3600, "docker": {"ok": True, "wersja": "27.0", "blad": None},
            "dysk_dane": {"sciezka": "/opt", "razem": 100 * 1024 ** 3, "wolne": 50 * 1024 ** 3},
            "dysk_docker": {"sciezka": "/var/lib/docker", "razem": 100 * 1024 ** 3, "wolne": 50 * 1024 ** 3},
            "pamiec": {"razem": 12 * 1024 ** 3, "dostepna": 6 * 1024 ** 3}, "obciazenie": [0.1, 0.1, 0.1],
@@ -71,6 +71,10 @@ class Atrapa(socketserver.StreamRequestHandler):
         elif p == "wcag_start":
             STAN["wcag"] = {"badanie": par["badanie"], "cel": par["cel"], "status": "trwa", "start": "2026-01-01T00:00:00+00:00",
                             "stop_o": par["stop_o"], "kod": None, "pliki": [], "stron": len(par["adresy"])}
+            w = {"uruchomiono": True, "stop_o": par["stop_o"]}
+        elif p == "narzedzia_start":
+            STAN["narzedzia"] = {"zadanie": par["zadanie"], "narzedzie": par["narzedzie"], "status": "trwa", "start": "2026-01-01T00:00:00+00:00",
+                                 "stop_o": par["stop_o"], "kod": None, "pliki": []}
             w = {"uruchomiono": True, "stop_o": par["stop_o"]}
         elif p == "spis_start":
             STAN["spis"] = {"spis": par["spis"], "cel": par["cel"], "status": "trwa", "start": "2026-01-01T00:00:00+00:00",
@@ -1550,10 +1554,10 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     admin.post("/projekty/1/webhooki", data={"nazwa": "Dyżur", "rodzaj": "json", "url": baza_url + "/dyzur",
                                              "sekret": "sekret-monitoringu-0123", "zdarzenia": ["monitoring"], "csrf": admin.csrf})
     n = len(hak.ODEBRANE)
-    assert monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.4.0")) == []      # bez zmian: bez alarmu
+    assert monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.0")) == []      # bez zmian: bez alarmu
     monkeypatch.setitem(ZDROWIE, "dysk_dane", dict(ZDROWIE["dysk_dane"], wolne=int(1.5 * 1024 ** 3)))
     monkeypatch.setitem(ZDROWIE, "wersja_wykonawcy", "0.8.0")
-    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.4.0"))
+    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.0"))
     assert {(z["klucz"], z["stan"]) for z in zmiany} == {("dysk_dane", "błąd"), ("wykonawca", "uwaga")}
     for _ in range(50):
         if len(hak.ODEBRANE) > n:
@@ -1568,7 +1572,7 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     assert "Monitoring:" not in oper.get("/").text
     # powrót do normy: alarm o zmianie na ok
     monkeypatch.setitem(ZDROWIE, "dysk_dane", dict(ZDROWIE["dysk_dane"], wolne=50 * 1024 ** 3))
-    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.4.0"))
+    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.0"))
     assert ("dysk_dane", "ok") in {(z["klucz"], z["stan"]) for z in zmiany}
     # wykonawca niedostępny
     from app.wykonawca import BladWykonawcy
@@ -1576,7 +1580,7 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     def _brak(*a, **k):
         raise BladWykonawcy("Brak połączenia z wykonawcą poleceń (test).")
     monkeypatch.setattr(monitoring, "wywolaj", _brak)
-    lista = monitoring.kontrole("1.4.0")
+    lista = monitoring.kontrole("1.5.0")
     assert lista[0]["klucz"] == "wykonawca" and lista[0]["stan"] == "błąd" and monitoring.ogolny(lista) == "błąd"
     monkeypatch.undo()
     monkeypatch.setenv("GTZ_HOSTY_HTTP", "127.0.0.1")
@@ -1588,12 +1592,12 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     assert c.get("/metryki", headers={"Authorization": "Bearer zly-token-0123456789"}).status_code == 401
     r = c.get("/metryki", headers={"Authorization": "Bearer token-metryk-0123456789"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
-    assert 'gtz_info{wersja="1.4.0"} 1' in r.text and 'gtz_kontrola_stan{kontrola="dysk_dane"} 0' in r.text
+    assert 'gtz_info{wersja="1.5.0"} 1' in r.text and 'gtz_kontrola_stan{kontrola="dysk_dane"} 0' in r.text
     assert "gtz_wykonawca_dostepny 1" in r.text and 'gtz_dysk_wolne_bajty{wolumen="dane"}' in r.text
     # obieg w tle: nie częściej niż GTZ_MONITORING_CO
     monkeypatch.setenv("GTZ_MONITORING_CO", "300")
     monitoring._OSTATNIO["czas"] = 0.0
-    assert monitoring.krok("1.4.0", teraz=1000.0) is not None and monitoring.krok("1.4.0", teraz=1100.0) is None
+    assert monitoring.krok("1.5.0", teraz=1000.0) is not None and monitoring.krok("1.5.0", teraz=1100.0) is None
     with baza() as con:
         assert con.execute("SELECT COUNT(*) FROM dziennik WHERE akcja='monitoring: zmiana stanu'").fetchone()[0] >= 2
         con.execute("DELETE FROM webhooki")
@@ -1658,7 +1662,7 @@ def test_zgloszenie_z_zrzutem_i_plikami():
         pl = con.execute("SELECT * FROM zgloszenia_pliki WHERE zgloszenie_id=? ORDER BY id", (zid,)).fetchall()
         diag = json.loads(con.execute("SELECT diagnostyka FROM zgloszenia WHERE id=?", (zid,)).fetchone()[0])
     assert [p["zrzut"] for p in pl] == [1, 0, 0] and pl[0]["typ"] == "image/png" and pl[1]["typ"] == "application/octet-stream"
-    assert diag["strona"] == "/skan" and diag["wersja_panelu"] == "1.4.0" and "haslo" not in json.dumps(diag)
+    assert diag["strona"] == "/skan" and diag["wersja_panelu"] == "1.5.0" and "haslo" not in json.dumps(diag)
     obraz = c.get("/zgloszenia/%d/pliki/%d" % (zid, pl[0]["id"]))
     assert obraz.headers["content-type"] == "image/png" and obraz.headers["x-content-type-options"] == "nosniff"
     assert obraz.headers["content-disposition"].startswith("inline")
@@ -3740,10 +3744,10 @@ def dostepnosc_pobierz(bid):
 
 
 # ------------------------------------------------------------------ 1.2.0: moduły i rdzeń bez nich
-@wymaga("dostepnosc", "greenbone", "koordynator", "ksc", "radar", "rozpoznanie")
+@wymaga("asystent", "dostepnosc", "greenbone", "koordynator", "ksc", "radar", "rozpoznanie", "skanery")
 def test_moduly_wbudowane_aktywne():
     from app import moduly, pomoc
-    assert {m.id for m in moduly.AKTYWNE} == {"dostepnosc", "greenbone", "koordynator", "ksc", "radar", "rozpoznanie"}
+    assert {m.id for m in moduly.AKTYWNE} == {"asystent", "dostepnosc", "greenbone", "koordynator", "ksc", "radar", "rozpoznanie", "skanery"}
     assert all(m.licencja == "LicenseRef-GapTally-Jedna-Instalacja" for m in moduly.AKTYWNE)
     assert {"dostepnosc", "radar", "rozpoznanie"} <= set(pomoc.TYTULY)
     assert moduly.cve_karta("CVE-2021-44228").startswith("https://radarpodatnosci.pl/")
@@ -4403,3 +4407,419 @@ def test_skany_greenbone_z_panelu_autoryzacja_import_retest(monkeypatch):
     srv.shutdown()
     with baza() as con:
         con.execute("DELETE FROM greenbone_zadania")
+
+
+# ------------------------------------------------------------------ 1.5.0: import Nmap XML
+def _nmap_xml(start, hosty, wyjscie="success"):
+    hs = []
+    for ip, stan, porty in hosty:
+        ps = "".join('<port protocol="%s" portid="%s"><state state="%s" reason="syn-ack"/><service name="%s" product="%s" version="%s"%s/>%s</port>'
+                     % (pr, nr, st, us, prod, wer, ' tunnel="ssl"' if tun else "", sk) for pr, nr, st, us, prod, wer, tun, sk in porty)
+        hs.append('<host><status state="%s" reason="%s"/><address addr="%s" addrtype="ipv4"/><hostnames><hostname name="srv-%s" type="PTR"/></hostnames>'
+                  '<ports>%s</ports></host>' % (stan, "syn-ack" if stan == "up" else "no-response", ip, ip.split(".")[-1], ps))
+    fin = '<runstats><finished time="%d" exit="%s"%s/></runstats>' % (start + 60, wyjscie, ' errormsg="przerwano"' if wyjscie != "success" else "") if wyjscie else ""
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE nmaprun>\n<?xml-stylesheet href="file:///usr/share/nmap/nmap.xsl" type="text/xsl"?>\n<nmaprun scanner="nmap" args="nmap -sV -oX" start="%d" version="7.95" xmloutputversion="1.05">'
+            '%s%s</nmaprun>' % (start, "".join(hs), fin)).encode()
+
+
+def test_import_nmap_xml_uslugi_nse_i_retest():
+    oper = klient("oper")
+    def importuj(nazwa, dane):
+        return oper.post("/raporty/import", data={"csrf": oper.csrf, "do_rejestru": "1", "ryzyko": "0"},
+                         files={"plik": (nazwa, dane, "application/octet-stream")}).text
+    def rdzen_pliku(nazwa):
+        with baza() as con:
+            return con.execute("SELECT rdzen FROM raporty_zewnetrzne WHERE nazwa_pliku=? ORDER BY zaimportowano DESC", (nazwa,)).fetchone()["rdzen"]
+    VULN = ('<script id="smb-vuln-ms17-010" output="&#10;  VULNERABLE:&#10;  Remote Code Execution vulnerability in Microsoft SMBv1 servers (ms17-010)&#10;'
+            '    State: VULNERABLE&#10;    IDs:  CVE:CVE-2017-0143"/>')
+    NIE = '<script id="ssl-heartbleed" output="NOT VULNERABLE"/>'
+    H1 = [("tcp", "22", "open", "ssh", "OpenSSH", "9.6", False, ""), ("tcp", "23", "open", "telnet", "", "", False, ""),
+          ("tcp", "445", "open", "microsoft-ds", "Samba", "4.1", False, VULN), ("tcp", "636", "open", "ldap", "OpenLDAP", "", True, NIE),
+          ("tcp", "8080", "closed", "http-proxy", "", "", False, "")]
+    H2 = [("tcp", "2375", "open", "docker", "Docker", "24.0", False, ""), ("tcp", "22", "open", "ssh", "OpenSSH", "9.2", False, "")]
+    t = importuj("nmap.xml", _nmap_xml(1797670800, [("10.55.0.5", "up", H1), ("10.55.0.6", "up", H2), ("10.55.0.7", "down", [])]))
+    assert "Nmap 7.95" in t and "dodano 7 pozycji" in t, t[t.find("komunikat"):][:400]
+    with baza() as con:
+        rr = {(r["plugin_id"], r["cel"]): dict(r) for r in con.execute("SELECT * FROM rejestr WHERE plugin_id LIKE 'nmap:%'")}
+    assert rr[("nmap:usluga:telnet", "10.55.0.5")]["ryzyko"] == "Średnie"
+    assert rr[("nmap:usluga:ssh", "10.55.0.5")]["ryzyko"] == "Informacyjne"
+    assert rr[("nmap:usluga:docker", "10.55.0.6")]["ryzyko"] == "Wysokie"
+    assert rr[("nmap:usluga:ldap", "10.55.0.5")]["ryzyko"] == "Informacyjne"          # LDAPS (tunel ssl)
+    n = rr[("nmap:nse:smb-vuln-ms17-010", "10.55.0.5")]
+    assert n["cve"] == "CVE-2017-0143" and n["url"] == "10.55.0.5 445/tcp"
+    assert not any(k[0] == "nmap:nse:ssl-heartbleed" for k in rr) and not any("http-proxy" in k[0] for k in rr)
+    a = rdzen_pliku("nmap.xml")
+    assert uslugi.wczytaj_raport(a)["hosty_bledy"] == {"10.55.0.7": "host nie odpowiadał (no-response)"}
+    # retest: telnet zamknięty na .5 -> „nie wykryto”; host .6 nie odpowiada -> jego pozycje „niezweryfikowane”
+    H1b = [x for x in H1 if x[1] != "23"]
+    importuj("nmap-b.xml", _nmap_xml(1797757200, [("10.55.0.5", "up", H1b), ("10.55.0.6", "down", [])]))
+    b = rdzen_pliku("nmap-b.xml")
+    p = uslugi.porownaj(a, b)
+    assert p["retest_mozliwy"] and p["kompletnosc_b"]["pelny"]
+    uslugi.zapisz_retest(a, b, "oper", "")
+    with baza() as con:
+        st = {(r["plugin_id"], r["cel"]): r["status"] for r in con.execute("SELECT plugin_id, cel, status FROM rejestr WHERE plugin_id LIKE 'nmap:%'")}
+    assert st[("nmap:usluga:telnet", "10.55.0.5")] == uslugi.NIE_WYKRYTO
+    assert st[("nmap:usluga:docker", "10.55.0.6")] == uslugi.NIEZWERYFIKOWANE
+    assert st[("nmap:usluga:ssh", "10.55.0.5")] == "otwarta"
+    # skan bez podsumowania (przerwany) jest niepełny
+    importuj("nmap-c.xml", _nmap_xml(1797843600, [("10.55.0.5", "up", H1b)], wyjscie=""))
+    c = rdzen_pliku("nmap-c.xml")
+    assert not uslugi.kompletnosc(c)["pelny"]
+
+
+def test_import_testssl_json_plaski_i_pretty():
+    import json as _j
+    oper = klient("oper")
+    def importuj(nazwa, dane):
+        return oper.post("/raporty/import", data={"csrf": oper.csrf, "do_rejestru": "1", "ryzyko": "0"},
+                         files={"plik": (nazwa, dane, "application/json")}).text
+    P = [{"id": "service", "ip": "bip.gmina.test/10.44.0.5", "port": "443", "severity": "INFO", "finding": "HTTP"},
+         {"id": "TLS1_1", "ip": "bip.gmina.test/10.44.0.5", "port": "443", "severity": "LOW", "finding": "offered (deprecated)"},
+         {"id": "cert_notAfter <hostCert#1>", "ip": "bip.gmina.test/10.44.0.5", "port": "443", "severity": "CRITICAL", "finding": "2026-11-30 12:00"},
+         {"id": "ROBOT", "ip": "bip.gmina.test/10.44.0.5", "port": "443", "severity": "HIGH", "cve": "CVE-2017-17382 CVE-2017-17427",
+          "cwe": "CWE-203", "finding": "VULNERABLE (NOT ok)"},
+         {"id": "HSTS", "ip": "bip.gmina.test/10.44.0.5", "port": "443", "severity": "OK", "finding": "182 days"},
+         {"id": "scanProblem", "ip": "poczta.gmina.test/10.44.0.6", "port": "443", "severity": "FATAL", "finding": "Can't connect"}]
+    t = importuj("testssl.json", _j.dumps(P).encode())
+    assert "testssl.sh" in t and "dodano 3 pozycji" in t
+    with baza() as con:
+        rr = {r["plugin_id"]: dict(r) for r in con.execute("SELECT * FROM rejestr WHERE plugin_id LIKE 'testssl:%'")}
+    assert set(rr) == {"testssl:TLS1_1", "testssl:cert_notAfter", "testssl:ROBOT"}
+    assert rr["testssl:cert_notAfter"]["ryzyko"] == "Wysokie" and rr["testssl:cert_notAfter"]["cel"] == "bip.gmina.test"
+    assert rr["testssl:ROBOT"]["cve"] == "CVE-2017-17382,CVE-2017-17427" and rr["testssl:ROBOT"]["cwe"] == "203"
+    assert rr["testssl:TLS1_1"]["rozwiazanie"] == "Wyłącz TLS 1.1." and rr["testssl:TLS1_1"]["url"] == "bip.gmina.test:443"
+    with baza() as con:
+        a = con.execute("SELECT rdzen FROM raporty_zewnetrzne WHERE nazwa_pliku='testssl.json'").fetchone()["rdzen"]
+    assert uslugi.wczytaj_raport(a)["hosty_bledy"] == {"poczta.gmina.test": "problem skanu testssl.sh: Can't connect"}
+    # --jsonfile-pretty: certyfikat odnowiony, TLS 1.1 wciąż włączony
+    Q = {"Invocation": "testssl.sh --jsonfile-pretty x bip.gmina.test", "at": "lab", "version": "3.2.1", "openssl": "OpenSSL 3",
+         "startTime": "1797930000", "scanResult": [{"targetHost": "bip.gmina.test", "ip": "10.44.0.5", "port": "443", "service": "HTTP",
+         "protocols": [{"id": "TLS1_1", "severity": "LOW", "finding": "offered (deprecated)"}],
+         "serverDefaults": [{"id": "cert_notAfter <hostCert#1>", "severity": "OK", "finding": "2027-11-30 12:00"}],
+         "vulnerabilities": [{"id": "ROBOT", "severity": "OK", "finding": "not vulnerable"}]}], "scanTime": 60}
+    t = importuj("testssl-pretty.json", _j.dumps(Q).encode())
+    assert "testssl.sh 3.2.1" in t
+    with baza() as con:
+        b = con.execute("SELECT rdzen FROM raporty_zewnetrzne WHERE nazwa_pliku='testssl-pretty.json'").fetchone()["rdzen"]
+    assert b > a and uslugi.porownaj(a, b)["retest_mozliwy"]
+    uslugi.zapisz_retest(a, b, "oper", "")
+    with baza() as con:
+        st = {r["plugin_id"]: r["status"] for r in con.execute("SELECT plugin_id, status FROM rejestr WHERE plugin_id LIKE 'testssl:%'")}
+    assert st == {"testssl:TLS1_1": "otwarta", "testssl:cert_notAfter": uslugi.NIE_WYKRYTO, "testssl:ROBOT": uslugi.NIE_WYKRYTO}
+
+
+# ------------------------------------------------------------------ 1.5.0: moduł Skanery sieciowe
+def test_wykonawca_narzedzia_kontrola_celow(tmp_path, monkeypatch):
+    import wykonawca as w
+    wywolania = []
+
+    def atrapa(*a, **k):
+        wywolania.append(a)
+        if a[:2] == ("image", "inspect"):
+            return 0, "d" * 64, ""
+        if a[0] == "ps":
+            return 0, "", ""
+        return 0, "abc", ""
+    monkeypatch.setattr(w, "docker", atrapa)
+    monkeypatch.setattr(w.threading, "Thread", lambda *a, **k: type("T", (), {"start": lambda self: None})())
+    (tmp_path / "run").mkdir()
+    w.KONF.clear()
+    w.KONF.update({"dane": str(tmp_path), "silnik": "podman", "dozwolone_cele": [URL, "https://bip.gmina.test/"], "dozwolone_sieci": ["10.66.0.0/24"],
+                   "siec": "gtz-lab", "etykieta": "gaptally-zap", "obraz_repo": "ghcr.io/zaproxy/zaproxy",
+                   "max_minut": {"pasywny": 30, "aktywny": 95}})
+    w.STAN.update({"skan": None, "spis": None, "wcag": None, "narzedzia": None})
+    for zle in ({"narzedzie": "nmap", "zadanie": 1, "cele": ["10.66.0.5"]},
+                {"narzedzie": "naabu", "zadanie": 1, "cele": ["10.67.0.5"]},
+                {"narzedzie": "naabu", "zadanie": 1, "cele": ["evil.test"]},
+                {"narzedzie": "testssl", "zadanie": 1, "cele": ["bip.gmina.test:99999"]},
+                {"narzedzie": "nuclei", "zadanie": 1, "cele": ["https://bip.gmina.test.evil/"]},
+                {"narzedzie": "nuclei", "zadanie": 1, "cele": ["https://bip.gmina.test/ -t /etc"]},
+                {"narzedzie": "naabu", "zadanie": True, "cele": ["10.66.0.5"]},
+                {"narzedzie": "naabu", "zadanie": 1, "cele": ["10.66.0.5"], "porty": "1-65535 -exclude"}):
+        with pytest.raises(w.Odmowa):
+            w.narzedzia_start(zle)
+    assert w.narzedzia_start({"narzedzie": "naabu", "zadanie": 3, "cele": ["10.66.0.5", "gtz-lab-cel"], "porty": "top1000"})["uruchomiono"]
+    run = next(a for a in wywolania if a[0] == "run")
+    assert run[-6:] == ("/wyniki/zadanie-3", "--porty", "top1000", "--", "10.66.0.5", "gtz-lab-cel")
+    for para in (("--cap-drop", "ALL"), ("--security-opt", "no-new-privileges"), ("--network", "gtz-lab")):
+        assert run[run.index(para[0]) + 1] == para[1]
+    assert "--read-only" in run
+    with pytest.raises(w.Odmowa, match="już istnieje|trwa"):
+        w.narzedzia_start({"narzedzie": "testssl", "zadanie": 3, "cele": ["bip.gmina.test:443"]})
+    w.STAN["narzedzia"] = None
+    assert w.narzedzia_start({"narzedzie": "nuclei", "zadanie": 4, "cele": ["https://bip.gmina.test/bip/"]})["uruchomiono"]
+    assert w.stan({})["narzedzia_obraz"]
+
+
+def test_import_naabu_jsonl():
+    oper = klient("oper")
+    linie = [{"host": "srv.gmina.test", "ip": "10.66.0.9", "port": 3389, "protocol": "tcp", "timestamp": "2026-12-22T10:00:00Z"},
+             {"host": "srv.gmina.test", "ip": "10.66.0.9", "port": 443, "protocol": "tcp", "timestamp": "2026-12-22T10:00:01Z"},
+             {"ip": "10.66.0.10", "port": 12345, "protocol": "tcp", "timestamp": "2026-12-22T10:00:02Z"}]
+    t = oper.post("/raporty/import", data={"csrf": oper.csrf, "do_rejestru": "1", "ryzyko": "0"},
+                  files={"plik": ("naabu.jsonl", "\n".join(json.dumps(x) for x in linie).encode(), "application/octet-stream")}).text
+    assert "dodano 3 pozycji" in t
+    with baza() as con:
+        rr = {r["plugin_id"]: dict(r) for r in con.execute("SELECT * FROM rejestr WHERE plugin_id LIKE 'naabu:%'")}
+    assert rr["naabu:port:ms-wbt-server"]["ryzyko"] == "Średnie" and rr["naabu:port:ms-wbt-server"]["cel"] == "srv.gmina.test"
+    assert rr["naabu:port:port-12345"]["nazwa"] == "Otwarty port: 12345" and rr["naabu:port:https"]["ryzyko"] == "Informacyjne"
+
+
+@wymaga("skanery")
+def test_skanery_sieciowe_autoryzacja_import_retest_certyfikaty(monkeypatch):
+    from app import skanery, monitoring
+    from app.czas import teraz_utc
+    teraz = teraz_utc()
+    with baza() as con:
+        for cel, tryb in (("10.88.0.0/24", "aktywny"), ("10.88.0.0/24", "pasywny"), ("https://www.gmina.test/", "aktywny")):
+            con.execute("INSERT INTO autoryzacje (cel, tryb, od, do, dokument, zatwierdzil, utworzyl, utworzono, projekt_id) VALUES (?,?,?,?,?,?,?,?,1)",
+                        (cel, tryb, (teraz - dt.timedelta(hours=1)).isoformat(), (teraz + dt.timedelta(hours=5)).isoformat(), "z.pdf", "Wójt", "admin", teraz.isoformat()))
+        ids = [r["id"] for r in con.execute("SELECT id FROM autoryzacje ORDER BY id DESC LIMIT 3")][::-1]
+    akt, pas, url = ids
+    STAN.update({"skan": None, "spis": None, "wcag": None, "narzedzia": None, "narzedzia_obraz": "sha256:" + "e" * 64})
+    oper, widz = klient("oper"), klient("widz")
+    assert "Skanery sieciowe" in widz.get("/skanery").text
+    assert widz.post("/skanery/uruchom", data={"narzedzie": "naabu", "autoryzacja": akt, "cele": "10.88.0.5", "csrf": widz.csrf}).status_code == 403
+    def start(narz, aid, cele):
+        return oper.post("/skanery/uruchom", data={"narzedzie": narz, "autoryzacja": aid, "cele": cele, "csrf": oper.csrf}).text
+    przed = len(WYWOLANIA)
+    assert "wymaga autoryzacji skanu aktywnego" in start("naabu", pas, "10.88.0.5")
+    assert "spoza celu autoryzacji" in start("testssl", akt, "10.88.0.5:443\n10.89.0.1")
+    assert "wykracza poza cel" in start("nuclei", url, "https://inna.gmina.test/")
+    assert not [w for w in WYWOLANIA[przed:] if w["polecenie"] == "narzedzia_start"]
+    # sprawdzenie certyfikatu: wystarczy autoryzacja pasywna
+    start("certyfikaty", pas, "10.88.0.5:443")
+    zad = [w for w in WYWOLANIA if w["polecenie"] == "narzedzia_start"][-1]["parametry"]
+    assert zad["narzedzie"] == "certyfikaty" and zad["cele"] == ["10.88.0.5:443"]
+    zid = zad["zadanie"]
+    kat = os.path.join(skanery.katalog(), "zadanie-%d" % zid)
+    os.makedirs(kat)
+    wyg = (teraz + dt.timedelta(days=12)).strftime("%Y-%m-%d %H:%M")
+    W1 = [{"id": "cert_notAfter <hostCert#1>", "ip": "10.88.0.5/10.88.0.5", "port": "443", "severity": "MEDIUM", "finding": wyg},
+          {"id": "TLS1_1", "ip": "10.88.0.5/10.88.0.5", "port": "443", "severity": "LOW", "finding": "offered"}]
+    with open(os.path.join(kat, "testssl-1.json"), "w") as f:
+        json.dump(W1, f)
+    STAN["narzedzia"].update({"status": "zakonczony", "kod": 2, "pliki": ["testssl-1.json"]})
+    widz.get("/skanery")
+    z = skanery.lista(1)[0]
+    assert z["stan"] == "zakonczone" and z["raport"] and "2 nowych pozycji" in z["opis"]
+    k = next(x for x in monitoring.kontrole("t") if x["klucz"] == "certyfikaty")
+    assert k["stan"] == "uwaga" and "10.88.0.5:443" in k["opis"]
+    # drugie sprawdzenie: odnowiony certyfikat i TLS 1.1 wyłączony -> retest „nie wykryto”
+    STAN["narzedzia"] = None
+    start("certyfikaty", pas, "10.88.0.5:443")
+    zid2 = [w for w in WYWOLANIA if w["polecenie"] == "narzedzia_start"][-1]["parametry"]["zadanie"]
+    kat2 = os.path.join(skanery.katalog(), "zadanie-%d" % zid2)
+    os.makedirs(kat2)
+    with open(os.path.join(kat2, "testssl-1.json"), "w") as f:
+        json.dump([{"id": "cert_notAfter <hostCert#1>", "ip": "10.88.0.5/10.88.0.5", "port": "443", "severity": "OK",
+                    "finding": (teraz + dt.timedelta(days=300)).strftime("%Y-%m-%d %H:%M")},
+                   {"id": "HSTS", "ip": "10.88.0.5/10.88.0.5", "port": "443", "severity": "LOW", "finding": "not offered"}], f)
+    STAN["narzedzia"].update({"status": "zakonczony", "kod": 1, "pliki": ["testssl-1.json"]})
+    widz.get("/skanery")
+    z2 = skanery.lista(1)[0]
+    assert "retest: nie wykryto 2" in z2["opis"], z2["opis"]
+    assert next(x for x in monitoring.kontrole("t") if x["klucz"] == "certyfikaty")["stan"] == "ok"
+    # zadanie bez znalezisk: bez raportu
+    STAN["narzedzia"] = None
+    start("naabu", akt, "10.88.0.7")
+    zid3 = [w for w in WYWOLANIA if w["polecenie"] == "narzedzia_start"][-1]["parametry"]["zadanie"]
+    STAN["narzedzia"].update({"status": "zakonczony", "kod": 0, "pliki": []})
+    widz.get("/skanery")
+    assert skanery.lista(1)[0]["stan"] == "bez_wynikow"
+    # harmonogram: start o czasie, a bez ważnej autoryzacji pominięcie z powodem
+    STAN["narzedzia"] = None
+    oper.post("/skanery/harmonogram", data={"narzedzie": "certyfikaty", "autoryzacja": pas, "cele": "10.88.0.5:443", "co_dni": "7",
+                                            "godzina": "06:00", "csrf": oper.csrf})
+    h = skanery.harmonogramy(1)[0]
+    with baza() as con:
+        con.execute("UPDATE skanery_harmonogram SET nastepny=? WHERE id=?", ((teraz - dt.timedelta(minutes=1)).isoformat(), h["id"]))
+    assert skanery.harmonogram_krok() and STAN["narzedzia"]["status"] == "trwa"
+    STAN["narzedzia"] = None
+    with baza() as con:
+        con.execute("UPDATE skanery_harmonogram SET nastepny=? WHERE id=?", ((teraz - dt.timedelta(minutes=1)).isoformat(), h["id"]))
+        con.execute("UPDATE autoryzacje SET uniewazniona=? WHERE id=?", (teraz.isoformat(), pas))
+    assert not skanery.harmonogram_krok() and "unieważniona" in skanery.harmonogramy(1)[0]["ostatni_blad"]
+    with baza() as con:
+        con.execute("DELETE FROM skanery_harmonogram")
+    STAN.update({"narzedzia": None})
+
+
+def test_import_trivy_json_bez_tresci_sekretow():
+    oper = klient("oper")
+    r = {"SchemaVersion": 2, "CreatedAt": "2026-12-23T08:00:00Z", "ArtifactName": "registry.gmina.test/ezd:2.4", "ArtifactType": "container_image",
+         "Results": [{"Target": "debian 12", "Class": "os-pkgs", "Vulnerabilities": [
+             {"VulnerabilityID": "CVE-2024-6387", "PkgName": "openssh-server", "InstalledVersion": "9.2p1-2", "FixedVersion": "9.2p1-2+deb12u3",
+              "Severity": "HIGH", "Title": "regreSSHion", "Description": "Wyścig w obsłudze sygnału.", "CweIDs": ["CWE-364"]},
+             {"VulnerabilityID": "CVE-2024-6387", "PkgName": "openssh-client", "InstalledVersion": "9.2p1-2", "Severity": "HIGH"}]},
+             {"Target": "app/.env", "Class": "secret", "Secrets": [{"RuleID": "aws-access-key-id", "Category": "AWS", "Severity": "CRITICAL",
+              "Title": "AWS Access Key ID", "StartLine": 3, "Match": "AWS_KEY=AKIAIOSFODNN7EXAMPLE"}]},
+             {"Target": "Dockerfile", "Class": "config", "Misconfigurations": [
+                 {"ID": "DS002", "Title": "Obraz działa jako root", "Severity": "HIGH", "Status": "FAIL", "Resolution": "Dodaj USER.", "Message": "brak USER"},
+                 {"ID": "DS001", "Title": "ok", "Severity": "LOW", "Status": "PASS"}]}]}
+    t = oper.post("/raporty/import", data={"csrf": oper.csrf, "do_rejestru": "1", "ryzyko": "0"},
+                  files={"plik": ("trivy.json", json.dumps(r).encode(), "application/json")}).text
+    assert "dodano 4 pozycji" in t, re.findall(r"komunikat[^>]*>([^<]+)", t)
+    with baza() as con:
+        rr = [dict(x) for x in con.execute("SELECT * FROM rejestr WHERE plugin_id LIKE 'trivy:%'")]
+    ssh = [x for x in rr if x["plugin_id"] == "trivy:CVE-2024-6387"]
+    assert len(ssh) == 2 and ssh[0]["ryzyko"] == "Wysokie" and ssh[0]["cve"] == "CVE-2024-6387"
+    assert any("9.2p1-2+deb12u3" in (x["rozwiazanie"] or "") for x in ssh)
+    assert {x["plugin_id"] for x in rr} >= {"trivy:sekret:aws-access-key-id", "trivy:DS002"} and "trivy:DS001" not in {x["plugin_id"] for x in rr}
+    with baza() as con:
+        assert not con.execute("SELECT 1 FROM rejestr WHERE COALESCE(dowod,'') || COALESCE(opis,'') LIKE '%AKIAIOSFODNN7EXAMPLE%'").fetchone()
+
+
+def test_autoryzacja_sieciowa_host_ip_cidr():
+    adm = klient("admin")
+    teraz = dt.datetime.now(uslugi.STREFA)
+    def dodaj(cel):
+        return adm.post("/autoryzacje", data={"cel": cel, "tryb": "aktywny", "od": (teraz - dt.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M"),
+                                              "do": (teraz + dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"), "dokument": "SIEC/%s" % cel,
+                                              "zatwierdzil": "Wójt", "csrf": adm.csrf}).text
+    for cel in ("10.91.0.0/24", "srv-ezd.gmina.test", "10.91.0.7"):
+        dodaj(cel)
+    for zly in ("10.0.0.0/8", "10.91.0.1/24", "a b", "host;rm"):
+        assert "Cel" in dodaj(zly)
+    with baza() as con:
+        cele = {r["cel"] for r in con.execute("SELECT cel FROM autoryzacje WHERE dokument LIKE 'SIEC/%'")}
+    assert cele == {"10.91.0.0/24", "srv-ezd.gmina.test", "10.91.0.7"}
+
+
+@wymaga("asystent", "skanery")
+def test_asystent_ai_propozycje_granice_automat_tlumaczenie(monkeypatch):
+    import http.server as _hs
+    from app import asystent, skanery
+    from app.czas import teraz_utc
+    PROSBY = []
+
+    class Ollama(_hs.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            self.send_response(200); self.end_headers(); self.wfile.write(b'{"models":[]}')
+
+        def do_POST(self):
+            cialo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            PROSBY.append(cialo)
+            tresc = cialo["messages"][1]["content"]
+            if "opis" in cialo["messages"][0]["content"] and "Tłumaczysz" in cialo["messages"][0]["content"]:
+                odp = {"opis": "Serwer ujawnia wersję oprogramowania.", "rozwiazanie": "Ukryj wersję w nagłówku Server."}
+            else:
+                odp = {"kroki": [{"narzedzie": "nuclei", "cele": ["https://10.77.0.5:443/"], "tagi": ["nginx", "rce-exploit"],
+                                  "uzasadnienie": "Serwer nginx na porcie 443."},
+                                 {"narzedzie": "naabu", "cele": ["nowy.gmina.test"], "uzasadnienie": "Subdomena z certyfikatu."},
+                                 {"narzedzie": "nmap", "cele": ["10.77.0.5"], "uzasadnienie": "x"}]}
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(json.dumps({"message": {"role": "assistant", "content": json.dumps(odp)}}).encode())
+
+    srv = _hs.ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("GTZ_LLM_URL", "http://127.0.0.1:%d" % srv.server_address[1])
+    monkeypatch.setenv("GTZ_LLM_MODEL", "bielik")
+    teraz = teraz_utc()
+    with baza() as con:
+        con.execute("INSERT INTO autoryzacje (cel, tryb, od, do, dokument, zatwierdzil, utworzyl, utworzono, projekt_id) VALUES (?,?,?,?,?,?,?,?,1)",
+                    ("10.77.0.0/24", "aktywny", (teraz - dt.timedelta(hours=1)).isoformat(), (teraz + dt.timedelta(hours=5)).isoformat(), "AI.pdf", "Wójt", "admin", teraz.isoformat()))
+        aid = con.execute("SELECT max(id) FROM autoryzacje").fetchone()[0]
+    STAN.update({"skan": None, "spis": None, "wcag": None, "narzedzia": None, "narzedzia_obraz": "sha256:" + "e" * 64})
+    adm, oper = klient("admin"), klient("oper")
+    # naabu zakończony: port 443 i 22 na 10.77.0.5 (hasło w danych nie może trafić do modelu)
+    oper.post("/skanery/uruchom", data={"narzedzie": "naabu", "autoryzacja": aid, "cele": "10.77.0.5", "csrf": oper.csrf})
+    zid = STAN["narzedzia"]["zadanie"]
+    kat = os.path.join(skanery.katalog(), "zadanie-%d" % zid)
+    os.makedirs(kat)
+    with open(os.path.join(kat, "naabu.jsonl"), "w") as f:
+        f.write('{"ip":"10.77.0.5","port":443,"protocol":"tcp","timestamp":"2026-12-24T10:00:00Z"}\n'
+                '{"ip":"10.77.0.5","port":22,"protocol":"tcp","timestamp":"2026-12-24T10:00:00Z","note":"password=Tajne123!"}\n')
+    STAN["narzedzia"].update({"status": "zakonczony", "kod": 0, "pliki": ["naabu.jsonl"]})
+    oper.get("/skanery")
+    assert skanery.lista(1)[0]["stan"] == "zakonczone"
+    assert asystent.krok() and PROSBY
+    assert not any("Tajne123" in json.dumps(p) for p in PROSBY)
+    pr = {(p["autor"], p["narzedzie"]): p for p in asystent.propozycje(1) if p["zrodlo_id"] == zid}
+    assert pr[("reguła", "testssl")]["stan"] == "gotowa" and pr[("reguła", "testssl")]["cele_lista"] == ["10.77.0.5:443"]
+    assert pr[("reguła", "nuclei")]["cele_lista"] == ["https://10.77.0.5:443/"]
+    assert pr[("model", "nuclei")]["tagi"] == "nginx"                      # tag spoza listy odrzucony
+    assert pr[("model", "naabu")]["stan"] == "poza_autoryzacja"          # nowy host: tylko propozycja
+    assert ("model", "nmap") not in pr
+    t = oper.get("/asystent").text
+    assert "poza autoryzacją" in t and "Dodaj autoryzację" in t
+    # drugi przebieg krok: bez ponownej analizy tego samego zadania
+    n = len(asystent.propozycje(1))
+    asystent.krok()
+    assert len(asystent.propozycje(1)) == n
+    # tryb automatyczny: asystent uruchamia jedną gotową propozycję w granicach autoryzacji
+    assert oper.post("/asystent/ustawienia", data={"tryb": "automatycznie", "limit_dzienny": "1", "glebokosc": "2", "csrf": oper.csrf}).status_code == 403
+    adm.post("/asystent/ustawienia", data={"tryb": "automatycznie", "limit_dzienny": "1", "glebokosc": "2", "tlumaczenia": "1", "csrf": adm.csrf})
+    STAN["narzedzia"] = None
+    asystent.krok()
+    uruch = [p for p in asystent.propozycje(1) if p["stan"] == "uruchomiona"]
+    assert len(uruch) == 1 and uruch[0]["decyzja"] == "asystent" and STAN["narzedzia"]["status"] == "trwa"
+    zad = [w for w in WYWOLANIA if w["polecenie"] == "narzedzia_start"][-1]["parametry"]
+    assert zad["narzedzie"] == uruch[0]["narzedzie"]
+    # limit dzienny 1: kolejna gotowa propozycja czeka
+    STAN["narzedzia"] = None
+    asystent.krok()
+    assert len([p for p in asystent.propozycje(1) if p["stan"] == "uruchomiona"]) == 1
+    # poza autoryzacją człowiek też nie uruchomi (ponowna ocena)
+    t = oper.post("/asystent/propozycje/%d/uruchom" % pr[("model", "naabu")]["id"], data={"csrf": oper.csrf}).text
+    assert "Nie uruchomiono" in t
+    # tłumaczenie angielskiego opisu z Nuclei
+    with baza() as con:
+        con.execute("INSERT INTO rejestr (plugin_id, nazwa, ryzyko, opis, rozwiazanie, status, projekt_id, url, cel, wykryto) VALUES "
+                    "('nuclei:tech-detect','Version disclosure','Niskie','The server discloses its version in the Server header which could help an attacker.',"
+                    "'Update the configuration.','otwarta',1,'https://10.77.0.5/','10.77.0.5',?)", (teraz.isoformat(),))
+        rid = con.execute("SELECT max(id) FROM rejestr").fetchone()[0]
+    asystent.krok()
+    with baza() as con:
+        r = con.execute("SELECT opis, rozwiazanie FROM rejestr WHERE id=?", (rid,)).fetchone()
+        org = con.execute("SELECT opis_oryginal FROM llm_tlumaczenia WHERE rejestr_id=?", (rid,)).fetchone()
+    assert r["opis"].startswith("Serwer ujawnia wersję") and "Tłumaczenie maszynowe" in r["opis"] and "Ukryj wersję" in r["rozwiazanie"]
+    assert org["opis_oryginal"].startswith("The server discloses")
+    # model zewnętrzny bez zgody: odmowa
+    monkeypatch.setenv("GTZ_LLM_URL", "https://llm.example.eu/v1")
+    from app import llm
+    assert "GTZ_LLM_ZEWNETRZNY" in llm.konfig()["blad"]
+    srv.shutdown()
+    adm.post("/asystent/ustawienia", data={"tryb": "propozycje", "limit_dzienny": "10", "glebokosc": "3", "csrf": adm.csrf})
+    STAN["narzedzia"] = None
+
+
+@wymaga("asystent")
+def test_llm_redakcja():
+    from app import llm
+    t = llm.redaguj("login: jan.kowalski@gmina.pl password=Tajne1! Authorization: Bearer abc.def\ntel. 601 234 567, PESEL 85010112345, "
+                    "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJlLXRlc3Q AKIAIOSFODNN7EXAMPLE 10.0.0.5:443 nginx/1.24.0")
+    for zle in ("jan.kowalski", "Tajne1", "Bearer abc", "601 234 567", "85010112345", "eyJhbGci", "AKIAIOSFODNN7EXAMPLE"):
+        assert zle not in t, zle
+    assert "10.0.0.5:443" in t and "nginx/1.24.0" in t
+
+
+@wymaga("asystent")
+def test_asystent_pisze_teksty_do_zatwierdzenia(monkeypatch):
+    from app import asystent, llm
+    monkeypatch.setenv("GTZ_LLM_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("GTZ_LLM_MODEL", "bielik")
+    wyslane = []
+    def atrapa(cel, system, tresc, kto="asystent", **k):
+        wyslane.append((cel, tresc))
+        return {"tytul": "Prośba o naprawę", "tresc": "Szanowni Państwo,\n\nprosimy o usunięcie podatności w systemie EZD.\n\n[uzupełnij]"}
+    monkeypatch.setattr(llm, "zapytaj", atrapa)
+    oper, widz = klient("oper"), klient("widz")
+    with baza() as con:
+        con.execute("INSERT INTO zasoby (projekt_id, nazwa, typ, wlasciciel_biz, wzorce) VALUES (1, 'EZD-teksty', 'IT', 'Sekretarz', '[]')")
+        zid = con.execute("SELECT id FROM zasoby WHERE nazwa='EZD-teksty'").fetchone()[0]
+    assert widz.post("/asystent/teksty", data={"rodzaj": "komunikat", "temat": "phishing", "csrf": widz.csrf}).status_code == 403
+    t = oper.post("/asystent/teksty", data={"rodzaj": "pismo_wlasciciel", "obiekt": str(zid), "csrf": oper.csrf}).text
+    assert "Gotowa wersja robocza" in t and "wersja robocza" in t and "Prośba o naprawę" in t
+    assert wyslane[-1][0] == "tekst: pismo_wlasciciel" and "EZD-teksty" in wyslane[-1][1] and "Sekretarz" in wyslane[-1][1]
+    assert "Podaj temat" in oper.post("/asystent/teksty", data={"rodzaj": "komunikat", "csrf": oper.csrf}).text
+    oper.post("/asystent/teksty", data={"rodzaj": "streszczenie", "csrf": oper.csrf})
+    tid = asystent.teksty(1)[1]["id"]
+    t = oper.post("/asystent/teksty/%d/zatwierdz" % tid, data={"tresc": "Szanowni Państwo, poprawiona treść.", "csrf": oper.csrf}).text
+    assert "Zatwierdzono" in t
+    z = [x for x in asystent.teksty(1) if x["id"] == tid][0]
+    assert z["zatwierdzil"] == "oper" and z["tresc"] == "Szanowni Państwo, poprawiona treść."

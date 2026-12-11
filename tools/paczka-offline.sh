@@ -48,7 +48,7 @@ echo "== obraz skanera ZAP ($ARCH)"
 A="$("$SILNIK" image inspect "${PLAT[@]}" -f '{{.Architecture}}' localhost/gaptally-zap:offline)"
 [ "$A" = "$ARCH" ] || { echo "obraz ZAP ma architekturę $A, oczekiwano $ARCH" >&2; exit 1; }
 "$SILNIK" save "${PLAT[@]}" -o "$T/$NAZWA/obrazy/zap.tar" localhost/gaptally-zap:offline
-for M in harvester wcag; do
+for M in harvester wcag narzedzia; do
   [ -f "$T/$NAZWA/moduly/$M/Dockerfile" ] || continue
   "$SILNIK" build -q --platform "linux/$ARCH" -t "localhost/gaptally-$M:$WER" "$T/$NAZWA/moduly/$M" >/dev/null
   "$SILNIK" save "${PLAT[@]}" -o "$T/$NAZWA/obrazy/$M.tar" "localhost/gaptally-$M:$WER"
@@ -59,6 +59,6 @@ fi
 for P in "$T/$NAZWA/obrazy/"*.tar; do
   if [ "$(head -c 2 "$P" | od -An -tx1 | tr -d ' ')" != 1f8b ]; then gzip -6 -c "$P" > "$P.gz" && mv "$P.gz" "$P"; fi
 done
-(cd "$T/$NAZWA/obrazy" && sha256sum $(ls panel.tar zap.tar harvester.tar wcag.tar 2>/dev/null) > SHA256SUMS && printf '%s\n' "$ARCH" > ARCH && printf '%s\n' "$TRYB" > TRYB && { [ "$TRYB" = rejestr ] || printf '%s\n' "$ZAP" > ZAP; })
+(cd "$T/$NAZWA/obrazy" && sha256sum $(ls panel.tar zap.tar harvester.tar wcag.tar narzedzia.tar 2>/dev/null) > SHA256SUMS && printf '%s\n' "$ARCH" > ARCH && printf '%s\n' "$TRYB" > TRYB && { [ "$TRYB" = rejestr ] || printf '%s\n' "$ZAP" > ZAP; })
 tar -C "$T" -cf "$WYJ/$NAZWA.tar" "$NAZWA"
 ( cd "$WYJ" && sha256sum "$NAZWA.tar" | tee "$NAZWA.tar.sha256" )

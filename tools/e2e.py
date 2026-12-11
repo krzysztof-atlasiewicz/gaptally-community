@@ -960,6 +960,39 @@ def main():
         kod, d = api("/projekt", tokeny["odczyt"])
         sprawdz(kod == 401 and "unieważniony" in d.get("blad", ""), "token unieważniony przestaje działać")
 
+    if "v15" in KROKI:
+        # 1.5.0: moduł Skanery sieciowe na prawdziwych narzędziach (naabu, Nuclei) i celu laboratorium
+        def czekaj_skaner(limit_s=1800):
+            t0 = time.time()
+            while time.time() - t0 < limit_s:
+                _, t = op.get("/skanery")
+                m = re.search(r'<tr><th scope="row">(\d+)</th>.*?</td>\s*<td class="drobne">.*?</td><td>([a-z_]+)</td>\s*<td class="drobne">(.*?)</td>', t, re.S)
+                if m and m.group(2) != "trwa":
+                    return int(m.group(1)), m.group(2), re.sub(r"<[^>]+>", " ", m.group(3))
+                time.sleep(15)
+            return None, "limit czasu", ""
+        host = re.match(r"https?://([^:/]+)", URL).group(1)
+        adm.post("/autoryzacje", cel=host, tryb="aktywny", od=lokalnie(-5), do=lokalnie(120), dokument="LAB/AUT/SKANERY", zatwierdzil="Właściciel labu")
+        adm.post("/autoryzacje", cel=URL, tryb="aktywny", od=lokalnie(-5), do=lokalnie(120), dokument="LAB/AUT/NUCLEI", zatwierdzil="Właściciel labu")
+        _, t = op.get("/skanery")
+        sprawdz("Uruchom zadanie" in t, "strona Skanery sieciowe z obrazem modułu na serwerze")
+        _, t = op.post("/skanery/uruchom", narzedzie="naabu", autoryzacja=aid("LAB/AUT/SKANERY"), cele="example.org", porty="top100")
+        sprawdz(any("spoza celu autoryzacji" in k[1] for k in komunikaty(t)), "naabu poza celem autoryzacji zablokowany")
+        _, t = op.post("/skanery/uruchom", narzedzie="naabu", autoryzacja=aid("LAB/AUT/SKANERY"), cele=host, porty="top1000")
+        sprawdz(any("Uruchomiono zadanie" in k[1] for k in komunikaty(t)), "start naabu na celu laboratorium")
+        t0 = time.time()
+        nr, st, opis = czekaj_skaner()
+        zapisz("     naabu: zadanie %s, %.1f min, %s: %s" % (nr, (time.time() - t0) / 60, st, opis.strip()[:200]))
+        sprawdz(st == "zakonczone", "naabu zakończony i zaimportowany")
+        _, t = op.get("/rejestr?szukaj=Otwarty+port")
+        sprawdz("Otwarty port: 8000" in t, "otwarty port 8000 celu w rejestrze")
+        _, t = op.post("/skanery/uruchom", narzedzie="nuclei", autoryzacja=aid("LAB/AUT/NUCLEI"), cele=URL)
+        sprawdz(any("Uruchomiono zadanie" in k[1] for k in komunikaty(t)), "start Nuclei (bezpieczne szablony) na prefiksie celu")
+        t0 = time.time()
+        nr, st, opis = czekaj_skaner(3600)
+        zapisz("     Nuclei: zadanie %s, %.1f min, %s: %s" % (nr, (time.time() - t0) / 60, st, opis.strip()[:200]))
+        sprawdz(st in ("zakonczone", "bez_wynikow"), "Nuclei zakończony (%s)" % st)
+
     if "v141" in KROKI:
         # 0.14.1: skan za tokenem w nagłówku (strefa /aplikacja/tokenowe/ labu odpowiada 401 bez tokenu)
         import html as _html

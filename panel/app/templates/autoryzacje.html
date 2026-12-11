@@ -7,7 +7,7 @@
 <summary><h2>Nowa autoryzacja</h2></summary>
 <form method="post" action="/autoryzacje" class="siatka-form" enctype="multipart/form-data">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label class="cala">Cel <span class="podp" id="p-cel">Adres katalogu z ukośnikiem na końcu. Podpowiedź: bieżący zakres planów.</span>
+  <label class="cala">Cel <span class="podp" id="p-cel">Adres katalogu z ukośnikiem na końcu (skany ZAP). Dla skanerów sieciowych i Greenbone także nazwa hosta, adres IP albo sieć CIDR (najwyżej /16). Podpowiedź: bieżący zakres planów.</span>
     <input name="cel" required value="{{ domyslne.cel }}" placeholder="https://serwis.example.pl/" aria-describedby="p-cel"></label>
   <label>Tryb <select name="tryb"><option value="pasywny">pasywny</option><option value="aktywny" {{ 'selected' if domyslne.tryb == 'aktywny' }}>aktywny (obejmuje pasywny)</option></select></label>
   <label>Okno od <span class="podp">czas polski</span> <input type="datetime-local" name="od" required value="{{ domyslne.od }}"></label>

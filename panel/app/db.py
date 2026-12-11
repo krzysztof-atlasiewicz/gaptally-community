@@ -414,8 +414,48 @@ def _migracja_17(con):
       dodano TEXT NOT NULL, UNIQUE (projekt_id, task_id))""")
 
 
+def _migracja_18(con):
+    """1.5.0: moduł Skanery sieciowe – zadania (testssl.sh, Nuclei, naabu) i ich harmonogram (monitor certyfikatów)."""
+    con.execute("""CREATE TABLE IF NOT EXISTS skanery_zadania (id INTEGER PRIMARY KEY, projekt_id INTEGER NOT NULL REFERENCES projekty(id),
+      narzedzie TEXT NOT NULL, cele TEXT NOT NULL, porty TEXT, autoryzacja_id INTEGER, uruchomil TEXT NOT NULL, start TEXT NOT NULL,
+      stop_o TEXT, koniec TEXT, stan TEXT NOT NULL, opis TEXT, raport TEXT, certyfikaty TEXT, harmonogram_id INTEGER, tagi TEXT,
+      propozycja_id INTEGER)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS skanery_harmonogram (id INTEGER PRIMARY KEY, projekt_id INTEGER NOT NULL REFERENCES projekty(id),
+      narzedzie TEXT NOT NULL, cele TEXT NOT NULL, porty TEXT, autoryzacja_id INTEGER NOT NULL, co_dni INTEGER NOT NULL, godzina TEXT NOT NULL,
+      nastepny TEXT, ostatni_blad TEXT, dodal TEXT NOT NULL, dodano TEXT NOT NULL)""")
+
+
+def _migracja_19(con):
+    """1.5.0: Asystent AI – ustawienia projektu, analizy wyników, propozycje kroków, dziennik zapytań i oryginały tłumaczeń;
+    zadania skanerów z tagami Nuclei i powiązaniem z propozycją."""
+    kol = {r[1] for r in con.execute("PRAGMA table_info(skanery_zadania)")}
+    for k in ("tagi TEXT", "propozycja_id INTEGER"):
+        if k.split()[0] not in kol:
+            con.execute("ALTER TABLE skanery_zadania ADD COLUMN %s" % k)  # nosec B608 – stała lista
+    con.execute("""CREATE TABLE IF NOT EXISTS llm_ustawienia (projekt_id INTEGER PRIMARY KEY REFERENCES projekty(id), tryb TEXT NOT NULL,
+      limit_dzienny INTEGER NOT NULL, glebokosc INTEGER NOT NULL, tlumaczenia INTEGER NOT NULL DEFAULT 1, zmienil TEXT, zmieniono TEXT)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS llm_analizy (typ TEXT NOT NULL, zrodlo_id INTEGER NOT NULL, projekt_id INTEGER NOT NULL,
+      czas TEXT NOT NULL, model INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (typ, zrodlo_id))""")
+    con.execute("""CREATE TABLE IF NOT EXISTS llm_propozycje (id INTEGER PRIMARY KEY, projekt_id INTEGER NOT NULL REFERENCES projekty(id),
+      zrodlo_typ TEXT NOT NULL, zrodlo_id INTEGER NOT NULL, autor TEXT NOT NULL, narzedzie TEXT NOT NULL, cele TEXT NOT NULL, tagi TEXT,
+      porty TEXT, uzasadnienie TEXT, stan TEXT NOT NULL, autoryzacja_id INTEGER, ocena TEXT, glebokosc INTEGER NOT NULL DEFAULT 1,
+      utworzono TEXT NOT NULL, decyzja TEXT, decyzja_czas TEXT, zadanie_typ TEXT, zadanie_id INTEGER)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS llm_zapytania (id INTEGER PRIMARY KEY, czas TEXT NOT NULL, cel TEXT NOT NULL, model TEXT,
+      host TEXT, skrot TEXT, znakow INTEGER, wynik TEXT, ms INTEGER, kto TEXT)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS llm_tlumaczenia (rejestr_id INTEGER PRIMARY KEY, opis_oryginal TEXT, rozwiazanie_oryginal TEXT,
+      czas TEXT NOT NULL)""")
+
+
+
+def _migracja_20(con):
+    """1.5.0: Asystent AI – wersje robocze tekstów i ich zatwierdzenie."""
+    con.execute("""CREATE TABLE IF NOT EXISTS llm_teksty (id INTEGER PRIMARY KEY, projekt_id INTEGER NOT NULL REFERENCES projekty(id),
+      rodzaj TEXT NOT NULL, obiekt INTEGER, temat TEXT, tytul TEXT, tresc TEXT NOT NULL, autor TEXT NOT NULL, utworzono TEXT NOT NULL,
+      zatwierdzil TEXT, zatwierdzono TEXT)""")
+
+
 MIGRACJE = [_migracja_1, _migracja_2, _migracja_3, _migracja_4, _migracja_5, _migracja_6, _migracja_7, _migracja_8,
-            _migracja_9, _migracja_10, _migracja_11, _migracja_12, _migracja_13, _migracja_14, _migracja_15, _migracja_16, _migracja_17]
+            _migracja_9, _migracja_10, _migracja_11, _migracja_12, _migracja_13, _migracja_14, _migracja_15, _migracja_16, _migracja_17, _migracja_18, _migracja_19, _migracja_20]
 WERSJA_SCHEMATU = len(MIGRACJE)
 
 

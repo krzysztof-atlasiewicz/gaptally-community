@@ -6,6 +6,7 @@ oraz Burp Suite (eksport „Report selected issues” w XML).
 Reguła w rejestrze dostaje przedrostek narzędzia (np. „semgrep:python.lang.security…”, „nuclei:CVE-2021-44228”,
 „burp:2097920”), żeby pozycje różnych skanerów nie zlewały się w jedną."""
 import base64
+import datetime as dt
 import json
 import re
 
@@ -185,7 +186,7 @@ def wczytaj_jsonl(tekst: str) -> list | None:
             wyniki.append(json.loads(linia))
         except json.JSONDecodeError:
             return None
-    return wyniki if wyniki and all(czy_nuclei(w) for w in wyniki) else None
+    return wyniki if wyniki and (all(czy_nuclei(w) for w in wyniki) or all(czy_naabu(w) for w in wyniki)) else None
 
 
 # ------------------------------------------------------------------ Burp Suite (XML)
@@ -366,4 +367,264 @@ def z_greenbone_csv(tekst: str) -> dict:
     dok = _dok("Greenbone", "", max(czasy) if czasy else "", strony)
     if bledy:
         dok["@hosty_bledy"] = bledy
+    return dok
+
+
+# ------------------------------------------------------------------ 1.5.0: Nmap XML (-oX)
+# Panel nie uruchamia Nmapa (licencja NPSL), tylko importuje jego wynik. Każda otwarta usługa daje pozycję
+# „Otwarta usługa: <nazwa>” (informacyjną albo niską/średnią dla usług, których zwykle nie wystawia się do sieci),
+# a wynik skryptu NSE z „VULNERABLE” albo identyfikatorem CVE daje osobną pozycję podatności.
+USLUGI_NMAP = {
+    # usługa: (ryzyko, zalecenie)
+    "telnet": ("2", "Wyłącz Telnet i używaj SSH; Telnet przesyła hasła jawnym tekstem."),
+    "ftp": ("1", "Zastąp FTP protokołem SFTP albo FTPS; FTP przesyła hasła jawnym tekstem."),
+    "microsoft-ds": ("2", "Nie wystawiaj SMB poza sieć wewnętrzną; ogranicz dostęp zaporą i wyłącz SMBv1."),
+    "netbios-ssn": ("1", "Ogranicz NetBIOS do sieci wewnętrznej."),
+    "ms-wbt-server": ("2", "Udostępniaj RDP tylko przez VPN albo bramę RD z MFA."),
+    "vnc": ("2", "Udostępniaj VNC tylko przez VPN albo tunel SSH, z hasłem."),
+    "mysql": ("2", "Nie wystawiaj bazy danych do sieci; ogranicz dostęp do serwerów aplikacji."),
+    "postgresql": ("2", "Nie wystawiaj bazy danych do sieci; ogranicz dostęp do serwerów aplikacji."),
+    "ms-sql-s": ("2", "Nie wystawiaj bazy danych do sieci; ogranicz dostęp do serwerów aplikacji."),
+    "oracle-tns": ("2", "Nie wystawiaj bazy danych do sieci; ogranicz dostęp do serwerów aplikacji."),
+    "mongodb": ("2", "Nie wystawiaj MongoDB do sieci; włącz uwierzytelnianie."),
+    "redis": ("2", "Nie wystawiaj Redis do sieci; włącz uwierzytelnianie (requirepass/ACL)."),
+    "memcache": ("2", "Nie wystawiaj memcached do sieci; wyłącz UDP."),
+    "elasticsearch": ("2", "Nie wystawiaj Elasticsearch do sieci; włącz uwierzytelnianie."),
+    "docker": ("3", "Zamknij nieszyfrowane API Dockera (2375); daje pełną kontrolę nad hostem."),
+    "snmp": ("1", "Wyłącz SNMP v1/v2c albo zmień domyślne społeczności; używaj SNMPv3."),
+    "ldap": ("1", "Wymuś LDAPS albo StartTLS i ogranicz dostęp do sieci wewnętrznej."),
+    "rpcbind": ("1", "Ogranicz rpcbind do sieci wewnętrznej."),
+    "nfs": ("2", "Ogranicz eksporty NFS do zaufanych hostów."),
+    "x11": ("2", "Nie wystawiaj serwera X11 do sieci."),
+    "modbus": ("3", "Odseparuj urządzenia OT (Modbus) od sieci IT i internetu."),
+    "s7comm": ("3", "Odseparuj sterowniki PLC (S7) od sieci IT i internetu."),
+    "bacnet": ("2", "Odseparuj sterowanie budynkiem (BACnet) od sieci IT."),
+}
+RE_CVE_NMAP = re.compile(r"CVE-\d{4}-\d{4,7}")
+
+
+def _czas_nmap(epoka) -> str:
+    try:
+        return dt.datetime.fromtimestamp(int(epoka), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError, OverflowError):
+        return ""
+
+
+def z_nmap_xml(korzen) -> dict:
+    """Wynik Nmapa w XML (nmaprun)."""
+    strony, bledy, hosty = {}, {}, []
+    for h in korzen.findall("host"):
+        ip = next((a.get("addr") for a in h.findall("address") if a.get("addrtype") in ("ipv4", "ipv6")), "") or "nieznany host"
+        ip = t(ip, 300)
+        nazwa_hosta = t(next((n.get("name") for n in h.findall("hostnames/hostname") if n.get("name")), ""), 300)
+        stan = h.find("status")
+        if stan is not None and stan.get("state") != "up":
+            bledy[ip] = "host nie odpowiadał (%s)" % t(stan.get("reason") or stan.get("state"), 60)
+            continue
+        hosty.append(ip)
+        alerty = strony.setdefault(ip, {})
+        for p in h.findall("ports/port"):
+            if (p.find("state").get("state") if p.find("state") is not None else "") != "open":
+                continue
+            proto, nr = t(p.get("protocol") or "tcp", 10), t(p.get("portid") or "?", 10)
+            s = p.find("service")
+            usl = t((s.get("name") if s is not None else "") or "nieznana", 60)
+            tunel = s.get("tunnel") if s is not None else ""
+            produkt = " ".join(x for x in ((s.get("product"), s.get("version"), s.get("extrainfo")) if s is not None else ()) if x)
+            ryzyko, zalecenie = USLUGI_NMAP.get(usl, ("0", "Sprawdź, czy usługa ma być dostępna z tej sieci; zamknij nieużywane porty."))
+            if tunel == "ssl" and ryzyko in ("1", "2") and usl in ("ftp", "ldap", "telnet"):
+                ryzyko = "0"  # wersja szyfrowana (FTPS, LDAPS)
+            klucz = "nmap:usluga:%s" % usl
+            if klucz not in alerty:
+                alerty[klucz] = _alert(klucz, "Otwarta usługa: %s" % usl, ryzyko, "3",
+                                       "Nmap wykrył otwartą usługę %s. Każda wystawiona usługa poszerza powierzchnię ataku." % usl,
+                                       zalecenie, "", "")
+            info = ("%s%s" % (produkt, ", host %s" % nazwa_hosta if nazwa_hosta else "")).strip(", ")
+            alerty[klucz]["instances"].append(_wystapienie("%s %s/%s" % (ip, nr, proto), "", "", t(produkt, 4000), info))
+            for sk in p.findall("script"):
+                wynik = sk.get("output") or ""
+                cve = sorted(set(RE_CVE_NMAP.findall(wynik)))
+                if "VULNERABLE" not in wynik and not cve:
+                    continue
+                if "NOT VULNERABLE" in wynik and not cve:
+                    continue
+                sid = t(sk.get("id") or "skrypt", 80)
+                ks = "nmap:nse:%s" % sid
+                if ks not in alerty:
+                    cvss = max((float(x) for x in re.findall(r"\t(\d{1,2}\.\d)\t", wynik)), default=None)
+                    alerty[ks] = _alert(ks, "Nmap NSE: %s" % sid, _ryzyko_cvss(cvss) if cvss is not None else "2", "2",
+                                        "Skrypt NSE %s zgłosił podatność usługi %s." % (sid, usl),
+                                        "Zaktualizuj albo przekonfiguruj usługę; szczegóły w wyniku skryptu.", " ".join(cve[:50]), _cwe(wynik))
+                alerty[ks]["instances"].append(_wystapienie("%s %s/%s" % (ip, nr, proto), "", "", t(wynik, 4000), " ".join(cve[:50])))
+        if not alerty:
+            del strony[ip]
+    dok = _dok("Nmap", korzen.get("version", ""), _czas_nmap(korzen.get("start")), strony)
+    fin = korzen.find("runstats/finished")
+    if fin is not None and fin.get("exit") not in (None, "success"):
+        dok["@niepelny"] = "skan Nmap zakończony błędem: %s" % t(fin.get("errormsg") or fin.get("exit"), 160)
+    elif fin is None:
+        dok["@niepelny"] = "skan Nmap bez podsumowania (przerwany)"
+    if hosty:
+        dok["@hosty"] = sorted(set(hosty))
+    if bledy:
+        dok["@hosty_bledy"] = bledy
+    return dok
+
+
+# ------------------------------------------------------------------ 1.5.0: testssl.sh JSON (--jsonfile, --jsonfile-pretty)
+RYZYKO_TESTSSL = {"low": "1", "medium": "2", "high": "3", "critical": "3"}
+SEKCJE_TESTSSL = ("pretest", "singleCipher", "protocols", "grease", "ciphers", "serverPreferences", "fs", "serverDefaults",
+                  "headerResponse", "vulnerabilities", "cipherTests", "browserSimulations", "rating", "finalScore")
+
+
+def czy_testssl(o) -> bool:
+    if isinstance(o, dict):
+        return isinstance(o.get("scanResult"), list) and "Invocation" in o
+    return isinstance(o, list) and bool(o) and isinstance(o[0], dict) and {"id", "finding", "severity"} <= set(o[0]) and "port" in o[0]
+
+
+def _cel_testssl(ip: str) -> tuple[str, str]:
+    """testssl zapisuje cel jako „nazwa/adres” albo sam adres; zwraca (cel do rejestru, adres)."""
+    nazwa, _, adres = (ip or "").partition("/")
+    return (nazwa or adres or "nieznany host"), (adres or nazwa)
+
+
+def z_testssl(o) -> dict:
+    if isinstance(o, dict):
+        wpisy, wersja, czas = [], t(o.get("version"), 40), t(o.get("startTime"), 40)
+        for sr in o["scanResult"]:
+            ip = "%s/%s" % (sr.get("targetHost") or "", sr.get("ip") or "")
+            for sek in SEKCJE_TESTSSL:
+                for w in sr.get(sek) or []:
+                    if isinstance(w, dict):
+                        wpisy.append(dict(w, ip=ip, port=sr.get("port") or ""))
+        if czas.isdigit():
+            czas = dt.datetime.fromtimestamp(int(czas), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    else:
+        wpisy, wersja, czas = o, "", ""
+    strony, bledy, hosty = {}, {}, set()
+    for w in wpisy:
+        if not isinstance(w, dict):
+            continue
+        if not (w.get("ip") or "").strip("/ "):
+            continue  # komunikaty silnika testssl bez celu (np. engine_problem)
+        cel, _ = _cel_testssl(t(w.get("ip"), 300))
+        port = t(w.get("port"), 10)
+        hosty.add(cel)
+        sev = str(w.get("severity") or "").lower()
+        wid = re.sub(r"\s*<[^>]*>\s*", "", t(w.get("id"), 100)).strip() or "?"
+        if sev == "fatal" or wid == "scanProblem" or (wid == "scanTime" and "interrupt" in t(w.get("finding"), 200).lower()):
+            bledy.setdefault(cel, "problem skanu testssl.sh: %s" % t(w.get("finding"), 200))
+            continue
+        ryzyko = RYZYKO_TESTSSL.get(sev)
+        if ryzyko is None:
+            continue
+        klucz = "testssl:%s" % wid
+        alerty = strony.setdefault(cel, {})
+        if klucz not in alerty:
+            cve = " ".join(c for c in t(w.get("cve"), 2000).split() if c.startswith("CVE-"))
+            alerty[klucz] = _alert(klucz, "TLS: %s" % wid, ryzyko, "3", "testssl.sh: %s" % t(w.get("finding"), 2000),
+                                   ZALECENIA_TESTSSL.get(wid) or ZALECENIA_TESTSSL.get(wid.split("_")[0], "Popraw konfigurację TLS serwera (np. według Mozilla SSL Configuration Generator, profil Intermediate)."),
+                                   cve, _cwe(w.get("cwe")))
+        alerty[klucz]["instances"].append(_wystapienie("%s:%s" % (cel, port), "", "", t(w.get("finding"), 4000), sev.upper()))
+    dok = _dok("testssl.sh", wersja, czas, strony)
+    if hosty:
+        dok["@hosty"] = sorted(hosty)
+    if bledy:
+        dok["@hosty_bledy"] = bledy
+    return dok
+
+
+ZALECENIA_TESTSSL = {
+    "cert": "Odnów albo wymień certyfikat (ważny, zaufany łańcuch, zgodna nazwa, klucz co najmniej RSA 2048 albo ECDSA P-256).",
+    "SSLv2": "Wyłącz SSLv2.", "SSLv3": "Wyłącz SSLv3.", "TLS1": "Wyłącz TLS 1.0.", "TLS1_1": "Wyłącz TLS 1.1.",
+    "HSTS": "Dodaj nagłówek Strict-Transport-Security z max-age co najmniej 15552000.",
+}
+
+
+# ------------------------------------------------------------------ 1.5.0: naabu JSONL (-json)
+PORTY_USLUG = {21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "domain", 80: "http", 102: "s7comm", 110: "pop3", 111: "rpcbind",
+               139: "netbios-ssn", 143: "imap", 161: "snmp", 389: "ldap", 443: "https", 445: "microsoft-ds", 502: "modbus",
+               587: "submission", 636: "ldaps", 993: "imaps", 995: "pop3s", 1433: "ms-sql-s", 1521: "oracle-tns", 2049: "nfs",
+               2375: "docker", 3306: "mysql", 3389: "ms-wbt-server", 5432: "postgresql", 5900: "vnc", 6000: "x11", 6379: "redis",
+               8080: "http-proxy", 8443: "https-alt", 9200: "elasticsearch", 11211: "memcache", 27017: "mongodb", 47808: "bacnet"}
+
+
+def czy_naabu(o) -> bool:
+    return isinstance(o, dict) and "port" in o and ("ip" in o or "host" in o) and "template-id" not in o and "severity" not in o
+
+
+def z_naabu(wyniki: list) -> dict:
+    strony, hosty, czas = {}, set(), ""
+    for w in wyniki:
+        if not czy_naabu(w):
+            continue
+        cel = t(w.get("host") or w.get("ip"), 300)
+        try:
+            port = int(w.get("port"))
+        except (TypeError, ValueError):
+            continue
+        hosty.add(cel)
+        czas = czas or t(w.get("timestamp"), 40)
+        usl = PORTY_USLUG.get(port, "port-%d" % port)
+        ryzyko, zalecenie = USLUGI_NMAP.get(usl, ("0", "Sprawdź, czy usługa ma być dostępna z tej sieci; zamknij nieużywane porty."))
+        klucz = "naabu:port:%s" % usl
+        alerty = strony.setdefault(cel, {})
+        if klucz not in alerty:
+            alerty[klucz] = _alert(klucz, "Otwarty port: %d" % port if usl.startswith("port-") else "Otwarty port: %d (%s)" % (port, usl),
+                                   ryzyko, "2", "naabu wykrył otwarty port TCP %d (usługa rozpoznana po numerze portu, bez sprawdzenia)." % port,
+                                   zalecenie, "", "")
+        info = "adres %s" % t(w.get("ip"), 60) if w.get("ip") and w.get("ip") != cel else ""
+        alerty[klucz]["instances"].append(_wystapienie("%s %d/%s" % (cel, port, t(w.get("protocol") or "tcp", 10)), "", "", "", info))
+    if not strony:
+        raise BladRaportu("Wynik naabu nie zawiera otwartych portów.")
+    dok = _dok("naabu", "", czas, strony)
+    dok["@hosty"] = sorted(hosty)
+    return dok
+
+
+# ------------------------------------------------------------------ 1.5.0: Trivy JSON (--format json)
+RYZYKO_TRIVY = {"critical": "3", "high": "3", "medium": "2", "low": "1", "unknown": "0"}
+
+
+def czy_trivy(o) -> bool:
+    return isinstance(o, dict) and "SchemaVersion" in o and isinstance(o.get("Results", []), list) and "ArtifactName" in o
+
+
+def z_trivy(o: dict) -> dict:
+    cel = t(o.get("ArtifactName") or "artefakt", 300)
+    alerty = {}
+    for r in o.get("Results") or []:
+        if not isinstance(r, dict):
+            continue
+        tgt = t(r.get("Target"), 300)
+        for v in r.get("Vulnerabilities") or []:
+            vid = t(v.get("VulnerabilityID"), 80) or "?"
+            k = "trivy:%s" % vid
+            if k not in alerty:
+                odn = " ".join([vid] if vid.startswith(("CVE-", "GHSA-")) else []) + " " + t(v.get("PrimaryURL"), 500)
+                alerty[k] = _alert(k, "%s: %s" % (vid, t(v.get("Title") or v.get("PkgName"), 200)), RYZYKO_TRIVY.get(str(v.get("Severity", "")).lower(), "0"),
+                                   "3", t(v.get("Description"), 4000),
+                                   ("Zaktualizuj %s do wersji %s." % (v.get("PkgName"), v.get("FixedVersion"))) if v.get("FixedVersion")
+                                   else "Brak poprawionej wersji; ogranicz ekspozycję albo wymień pakiet.", odn.strip(), _cwe(*(v.get("CweIDs") or [])))
+            alerty[k]["instances"].append(_wystapienie(tgt, "", t(v.get("PkgName"), 200),
+                                                       "%s %s" % (t(v.get("PkgName"), 200), t(v.get("InstalledVersion"), 100)),
+                                                       "naprawa: %s" % t(v.get("FixedVersion") or "brak", 100)))
+        for m in r.get("Misconfigurations") or []:
+            if str(m.get("Status", "FAIL")).upper() != "FAIL":
+                continue
+            k = "trivy:%s" % t(m.get("ID") or m.get("AVDID") or "konfiguracja", 80)
+            if k not in alerty:
+                alerty[k] = _alert(k, t(m.get("Title"), 300), RYZYKO_TRIVY.get(str(m.get("Severity", "")).lower(), "0"), "2",
+                                   t(m.get("Description"), 4000), t(m.get("Resolution"), 2000), t(m.get("PrimaryURL"), 500), "")
+            alerty[k]["instances"].append(_wystapienie(tgt, "", t(m.get("ID"), 80), t(m.get("Message"), 2000)))
+        for sk in r.get("Secrets") or []:
+            k = "trivy:sekret:%s" % t(sk.get("RuleID"), 80)
+            if k not in alerty:
+                alerty[k] = _alert(k, "Sekret w artefakcie: %s" % t(sk.get("Title"), 200), RYZYKO_TRIVY.get(str(sk.get("Severity", "")).lower(), "2"),
+                                   "2", "Trivy wykrył sekret (%s). Treść sekretu nie jest zapisywana w panelu." % t(sk.get("Category"), 80),
+                                   "Usuń sekret z artefaktu i unieważnij go (zmień hasło, klucz albo token).", "", "798")
+            alerty[k]["instances"].append(_wystapienie(tgt, "", "linia %s" % t(sk.get("StartLine"), 10), ""))
+    dok = _dok("Trivy", "", t(o.get("CreatedAt"), 60), {cel: alerty} if alerty else {})
+    dok["@hosty"] = [cel]
     return dok

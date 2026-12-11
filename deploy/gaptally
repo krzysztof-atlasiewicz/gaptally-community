@@ -87,7 +87,7 @@ zbuduj_obraz() {  # $1 = katalog kompletu, $2 = wersja
   P build -q --format docker -t "localhost/gaptally-panel:$2" -f "$zrodlo/panel/Dockerfile" "$zrodlo" >/dev/null
   local m   # 1.0.0-rc5: moduł spisu powierzchni (Rozpoznanie); 1.0.0-rc6: moduł badania dostępności (WCAG)
   [ "$PROFIL" = rejestr ] && return 0   # 1.1: tryb Rejestr bez modułów skanujących
-  for m in harvester wcag; do
+  for m in harvester wcag narzedzia; do
     [ -f "$zrodlo/moduly/$m/Dockerfile" ] || continue
     info "budowa obrazu gaptally-$m:$2"
     P build -q --format docker -t "localhost/gaptally-$m:$2" -f "$zrodlo/moduly/$m/Dockerfile" "$zrodlo/moduly/$m" >/dev/null
@@ -97,7 +97,7 @@ zbuduj_obraz() {  # $1 = katalog kompletu, $2 = wersja
 
 oznacz_moduly() {  # $1 = wersja: obraz modułu bieżącej wersji dostaje etykietę :biezacy (z niej korzysta wykonawca)
   local m
-  for m in harvester wcag; do
+  for m in harvester wcag narzedzia; do
     if P image exists "localhost/gaptally-$m:$1"; then P tag "localhost/gaptally-$m:$1" "localhost/gaptally-$m:biezacy"; fi
   done
 }
@@ -110,7 +110,7 @@ wczytaj_obrazy() {  # $1 = katalog kompletu, $2 = wersja
   (cd "$1/obrazy" && sha256sum -c --quiet SHA256SUMS) || blad "sumy SHA-256 obrazów w $1/obrazy niezgodne"
   install -d -m 0750 -o "$KONTO" -g "$GIDK" "$BAZA/zrodlo"
   local f
-  for f in panel.tar zap.tar harvester.tar wcag.tar; do
+  for f in panel.tar zap.tar harvester.tar wcag.tar narzedzia.tar; do
     [ -f "$1/obrazy/$f" ] || continue
     # Podman konta czyta tylko własne pliki: kopia do katalogu konta na czas wczytania
     install -m 0640 -o "$KONTO" -g "$GIDK" "$1/obrazy/$f" "$BAZA/zrodlo/$f"
@@ -267,6 +267,7 @@ k["silnik"] = "podman"
 k.setdefault("spis_sieci", [])
 k["max_minut"].setdefault("spis", 30)
 k["max_minut"].setdefault("wcag", 60)
+k["max_minut"].setdefault("narzedzia", 120)
 if os.environ.get("GTZ_PROFIL") != "wezel" and "siec_skanera" not in k["spis_sieci"]:
     k["spis_sieci"].append("siec_skanera")   # laboratorium: cele w sieci kontenerów skanera
 if os.environ.get("GTZ_PROFIL") == "wezel":
