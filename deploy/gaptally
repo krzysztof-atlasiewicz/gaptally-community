@@ -14,6 +14,7 @@
 #   sudo gaptally zakoncz-audyt <katalog-wyjściowy> --potwierdzam   eksport i usunięcie danych audytu (0.16)
 #   sudo gaptally eksport-danych [projekt] [katalog]   pełny eksport danych projektu do ZIP (1.0.0-rc14)
 #   sudo gaptally kopie-wczytaj <plik> | odtworz <nazwa>   kopia z nośnika i odtworzenie bez przeglądarki (1.0.0-rc14)
+#   sudo gaptally llm <model> | llm-stan | llm-wylacz [--usun-model]   lokalny model językowy dla Asystenta AI (1.5.1)
 #   sudo ./deploy/gaptally gotowosc              wymagania maszyny przed instalacją; po niej także osiągalność celów
 #
 # Profil instalacji (0.16): GTZ_PROFIL=wezel instaluje maszynę audytu u klienta: bez usług laboratoryjnych,
@@ -33,6 +34,7 @@ ETC=/etc/gaptally-zap
 DANE=$BAZA/dane
 PORT="${GTZ_PORT:-8095}"
 IDP_PORT="${GTZ_LAB_IDP_PORT:-8096}"
+OBRAZ_LLM="${GTZ_OBRAZ_LLM:-docker.io/ollama/ollama:0.40.22}"
 OBRAZ_ZAP="${GTZ_OBRAZ_ZAP:-ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c}"
 CZEKAJ_S="${GTZ_CZEKAJ_S:-120}"
 PROFIL="${GTZ_PROFIL:-$(cat /etc/gaptally-zap/profil 2>/dev/null || echo pelny)}"
@@ -198,6 +200,11 @@ kontener_panelu() {  # $1 = wersja obrazu
   if [ -f "$QDIR/gtz-lab-kopie.container" ] && ! grep -qs '^GTZ_KOPIE_ZDALNE=' $ETC/panel.env; then
     sieci+=$'\n'"Network=gtz-lab-kopie.network"; env+=("EnvironmentFile=$ETC/lab-kopie-panel.env")
     env+=("Environment=GTZ_HOSTY_HTTP=gtz-lab-kopie,gtz-lab-hak")
+  fi
+  # 1.5.1: lokalny model językowy w sieci wewnętrznej gtz-llm (bez wyjścia do Internetu); panel.env wygrywa
+  if [ -f "$QDIR/gtz-llm.container" ]; then
+    sieci+=$'\n'"Network=gtz-llm.network"
+    grep -qs '^GTZ_LLM_URL=' $ETC/panel.env || env+=("Environment=GTZ_LLM_URL=http://gtz-llm:11434 GTZ_LLM_TYP=ollama GTZ_LLM_MODEL=$(cat $ETC/llm-model)")
   fi
   if [ -f "$QDIR/gtz-lab-idp.container" ] && ! grep -qs '^GTZ_OIDC_ISSUER=' $ETC/panel.env; then
     sieci+=$'\n'"Network=gtz-lab-idp.network"; env+=("EnvironmentFile=$ETC/lab-idp-panel.env")
@@ -604,6 +611,70 @@ przeladuj() {  # nowe ustawienia z panel.env (adres, HTTPS, kopie, SMTP, SSO): p
   info "panel $wersja uruchomiony z nowymi ustawieniami"
 }
 
+# ------------------------------------------------------------------ lokalny model językowy (1.5.1)
+# Ollama jako kontener konta w sieci wewnętrznej gtz-llm: osiąga go tylko panel, model nie ma wyjścia do Internetu.
+# Model pobiera jednorazowy kontener z dostępem do sieci; pliki modelu leżą w $BAZA/llm, poza danymi panelu.
+llm() {
+  [ $# -eq 1 ] || blad "użycie: gaptally llm <model>, np. speakleash/bielik-1.5b-v3.0-instruct:Q8_0"
+  [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/:-]{0,120}$ ]] || blad "niepoprawna nazwa modelu"
+  [ "$PROFIL" != rejestr ] || blad "profil rejestr nie ma modułów (Asystent AI)"
+  konto; zmienne_konta
+  install -d -m 0750 -o "$KONTO" -g "$GIDK" $BAZA/llm
+  P image exists "$OBRAZ_LLM" || P pull -q "$OBRAZ_LLM" >/dev/null
+  P rm -f gtz-llm-pobierz >/dev/null 2>&1 || true
+  P run -d --rm --name gtz-llm-pobierz --cap-drop all --security-opt no-new-privileges -v $BAZA/llm:/root/.ollama:Z "$OBRAZ_LLM" serve >/dev/null
+  sleep 3
+  if ! P exec gtz-llm-pobierz ollama pull "$1" >/dev/null; then P stop gtz-llm-pobierz >/dev/null 2>&1; blad "nie pobrano modelu $1"; fi
+  P stop gtz-llm-pobierz >/dev/null 2>&1 || true
+  echo "$1" > $ETC/llm-model
+  siec gtz-llm true
+  quadlet gtz-llm.container <<EOT
+[Unit]
+Description=GapTally ZAP – lokalny model językowy (Asystent AI)
+
+[Container]
+ContainerName=gtz-llm
+Image=$OBRAZ_LLM
+Exec=serve
+Network=gtz-llm.network
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=all
+NoNewPrivileges=true
+PodmanArgs=--memory=${GTZ_LLM_PAMIEC:-6g}
+Environment=OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_KEEP_ALIVE=30m
+Volume=$BAZA/llm:/root/.ollama:Z
+HealthCmd=none
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+EOT
+  SU daemon-reload
+  SU restart gtz-llm.service
+  info "model $1 działa w kontenerze gtz-llm (sieć wewnętrzna gtz-llm)"
+  przeladuj
+}
+
+llm_stan() {
+  konto; zmienne_konta
+  [ -f "$QDIR/gtz-llm.container" ] || { echo "lokalny model: wyłączony"; return 0; }
+  echo "lokalny model: $(cat $ETC/llm-model 2>/dev/null), usługa $(SU is-active gtz-llm.service || true)"
+  P exec gtz-llm ollama list 2>/dev/null || true
+}
+
+llm_wylacz() {
+  konto; zmienne_konta
+  SU stop gtz-llm.service 2>/dev/null || true
+  rm -f "$QDIR/gtz-llm.container" "$QDIR/gtz-llm.network" $ETC/llm-model
+  [ "${1:-}" = --usun-model ] && rm -rf /opt/gaptally-zap/llm
+  SU daemon-reload
+  info "lokalny model wyłączony"
+  przeladuj
+}
+
 # ------------------------------------------------------------------ dozwolone cele (0.16)
 cele() {
   python3 -c 'import json; [print(c) for c in json.load(open("/etc/gaptally-zap/wykonawca.json"))["dozwolone_cele"]]'
@@ -896,6 +967,9 @@ case "$polecenie" in
   kopie-wczytaj) kopie_wczytaj "$@" ;;
   odtworz) panel_cli odtworz "$@" ;;
   gotowosc) gotowosc ;;
+  llm) llm "$@" ;;
+  llm-stan) llm_stan ;;
+  llm-wylacz) llm_wylacz "$@" ;;
   klucz-stan|rotuj-klucz|kopia|kopie-klucz-sftp|kopie-zdalne|kopie-pobierz) panel_cli "$polecenie" "$@" ;;
-  *) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

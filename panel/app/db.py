@@ -454,8 +454,17 @@ def _migracja_20(con):
       zatwierdzil TEXT, zatwierdzono TEXT)""")
 
 
+def _migracja_21(con):
+    """1.5.1: teksty asystenta pisane w tle (stan) z uwagami kontroli liczb."""
+    kol = {r[1] for r in con.execute("PRAGMA table_info(llm_teksty)")}
+    if "stan" not in kol:
+        con.execute("ALTER TABLE llm_teksty ADD COLUMN stan TEXT NOT NULL DEFAULT 'gotowy'")
+    if "uwagi" not in kol:
+        con.execute("ALTER TABLE llm_teksty ADD COLUMN uwagi TEXT")
+
+
 MIGRACJE = [_migracja_1, _migracja_2, _migracja_3, _migracja_4, _migracja_5, _migracja_6, _migracja_7, _migracja_8,
-            _migracja_9, _migracja_10, _migracja_11, _migracja_12, _migracja_13, _migracja_14, _migracja_15, _migracja_16, _migracja_17, _migracja_18, _migracja_19, _migracja_20]
+            _migracja_9, _migracja_10, _migracja_11, _migracja_12, _migracja_13, _migracja_14, _migracja_15, _migracja_16, _migracja_17, _migracja_18, _migracja_19, _migracja_20, _migracja_21]
 WERSJA_SCHEMATU = len(MIGRACJE)
 
 

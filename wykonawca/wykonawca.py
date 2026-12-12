@@ -32,7 +32,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-WERSJA = "1.5.0"
+WERSJA = "1.5.1"
 KONTENER = "gtz-zap"
 KONTENER_SPISU = "gtz-harvester"   # 1.0.0-rc5: bierny spis powierzchni (moduł Harvester), tylko GET/HEAD
 KONTENER_WCAG = "gtz-wcag"         # 1.0.0-rc6: badanie dostępności (axe-core w Chromium), tylko GET/HEAD
