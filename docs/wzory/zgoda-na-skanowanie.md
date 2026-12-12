@@ -32,6 +32,15 @@ Skanowane mogą być wyłącznie poniższe adresy. Wykonawca wpisuje je na serwe
 | 1 | `<https://…/>` | `<…>` | `<np. /wyloguj, /usun, /admin/…>` |
 | 2 | | | |
 
+### 3a. Hosty i sieci (skanery sieciowe, Greenbone; wypełnić tylko, jeśli są w umowie)
+
+| Lp. | Host, adres IP albo sieć CIDR (najwyżej /16) | Narzędzia | Porty i ograniczenia |
+| --- | --- | --- | --- |
+| 1 | `<np. 10.20.0.0/24>` | ☐ naabu (otwarte porty) ☐ testssl.sh (TLS i certyfikaty) ☐ Nuclei (tylko bezpieczne szablony, bez ataków typu DoS i zgadywania haseł) ☐ Greenbone | `<np. top 100 portów, bez 3389>` |
+| 2 | | | |
+
+Wykonawca wpisuje je na serwerze poleceniem `gaptally siec-skanerow-dodaj`; narzędzia odrzucają każdy inny adres.
+
 ## 4. Tryb i okna czasowe
 
 | Tryb | Co robi | Zgoda | Okno czasowe |
@@ -50,6 +59,12 @@ Skanowane mogą być wyłącznie poniższe adresy. Wykonawca wpisuje je na serwe
 | Osoba zatwierdzająca po stronie zamawiającego | | | |
 | Administrator aplikacji (dostępny w oknie skanu aktywnego) | | | |
 | Kierownik audytu po stronie wykonawcy | | | |
+
+### 4a. Asystent AI (wypełnić, jeśli moduł jest używany)
+
+* Asystent może proponować kolejne kroki skanowania na podstawie wyników. Sam uruchamia wyłącznie kroki mieszczące się w celach z pkt 3 i 3a, trybie i oknie czasowym z pkt 4; każdy nowy host lub adres to tylko propozycja, która wymaga zmiany tej zgody: ☐ tryb automatyczny dozwolony ☐ tylko propozycje ☐ asystent wyłączony.
+* Model językowy działa na maszynie audytu, bez dostępu do Internetu. Model zewnętrzny (u dostawcy): ☐ nie ☐ tak, dostawca `<nazwa, kraj przetwarzania, umowa>`; dane przed wysłaniem są pozbawiane haseł, tokenów, adresów e-mail, telefonów i numerów PESEL.
+* Teksty pisane przez asystenta (streszczenia, pisma) są wersjami roboczymi; przed przekazaniem zatwierdza je wykonawca.
 
 ## 6. Dane i ich usunięcie
 

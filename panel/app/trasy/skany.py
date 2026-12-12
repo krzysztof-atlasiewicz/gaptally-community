@@ -93,9 +93,9 @@ def autoryzacje(request: Request, u=Depends(PODGLAD)):
     with baza() as con:
         lista = con.execute("SELECT * FROM autoryzacje WHERE projekt_id=? ORDER BY id DESC", (u["projekt"],)).fetchall()
         z = con.execute("SELECT prefiks FROM zakresy WHERE projekt_id=? ORDER BY id DESC LIMIT 1", (u["projekt"],)).fetchone()
-    # podpowiedź formularza: cel = bieżący zakres, okno od teraz (zaokrąglone do 5 min) na 4 godziny
+    # podpowiedź formularza: cel = bieżący zakres, okno od bieżącej minuty na 4 godziny (1.5.2: wcześniej od najbliższej
+    # pełnej piątki minut, przez co pierwszy skan po instalacji czekał do 5 minut)
     t0 = teraz_utc().replace(second=0, microsecond=0)
-    t0 = t0 + dt.timedelta(minutes=(5 - t0.minute % 5) % 5)
     domyslne = {"cel": z["prefiks"] if z else "", "od": do_formularza(t0.isoformat()),
                 "do": do_formularza((t0 + dt.timedelta(hours=4)).isoformat()), "tryb": "pasywny",
                 "dokument": "", "zatwierdzil": "", "kontakt": ""}

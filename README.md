@@ -45,6 +45,8 @@ Wymagania: Linux x86-64 albo aarch64 z systemd i cgroup v2 (sprawdzone: AlmaLinu
 w trybie Enforcing, Debian 13), Podman 4.4+ z quadletem, 2 vCPU, 8 GB RAM, 40 GB dysku.
 
 ```sh
+sudo dnf install -y podman git python3-pyyaml          # AlmaLinux, Rocky, Oracle Linux 9
+# sudo apt install -y podman git python3-yaml uidmap curl   # Debian 13
 git clone https://github.com/krzysztof-atlasiewicz/gaptally-community.git
 cd gaptally-community
 sudo ./deploy/gaptally gotowosc          # sprawdza maszynę przed instalacją
@@ -53,7 +55,8 @@ sudo gaptally stan
 sudo gaptally utworz-admina admin "Imię Nazwisko"
 ```
 
-Potem `ssh -L 8095:127.0.0.1:8095 <serwer>` i http://127.0.0.1:8095/. Instalacja offline (paczka z obrazami)
+Potem `ssh -L 8095:127.0.0.1:8095 <serwer>` i http://127.0.0.1:8095/. Krok po kroku, z czasami i pierwszym skanem
+celu laboratoryjnego: [docs/instalacja-15-minut.md](docs/instalacja-15-minut.md). Instalacja offline (paczka z obrazami)
 i lista kontrolna wdrożenia: [docs/wdrozenie-u-klienta.md](docs/wdrozenie-u-klienta.md). Administracja, zmienne
 konfiguracji i model zagrożeń: [docs/administracja.md](docs/administracja.md). API: [docs/api.md](docs/api.md).
 

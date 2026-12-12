@@ -4,7 +4,8 @@ Pełny GapTally ZAP Panel (panel, wykonawca, skaner ZAP) działa na małej maszy
 
 ## 1. Przed instalacją: ustalenia z klientem
 
-* Pisemna zgoda na instalację maszyny i na skanowanie: lista adresów (cele), tryb (pasywny albo aktywny), okno czasowe. Ten sam dokument wpisuje się potem w panelu jako autoryzację z plikiem zgody. Wzór: [wzory/zgoda-na-skanowanie.md](wzory/zgoda-na-skanowanie.md); na koniec [wzory/protokol-przekazania-wynikow.md](wzory/protokol-przekazania-wynikow.md).
+* Pisemna zgoda na instalację maszyny i na skanowanie: lista adresów (cele), tryb (pasywny albo aktywny), okno czasowe. Ten sam dokument wpisuje się potem w panelu jako autoryzację z plikiem zgody. Wzór: [wzory/zgoda-na-skanowanie.md](wzory/zgoda-na-skanowanie.md) (także hosty i sieci dla skanerów sieciowych oraz zasady Asystenta AI); po instalacji [wzory/protokol-odbioru-instalacji.md](wzory/protokol-odbioru-instalacji.md); na koniec [wzory/protokol-przekazania-wynikow.md](wzory/protokol-przekazania-wynikow.md).
+* Instrukcja dla właścicieli systemów w jednostce: [instrukcja-wlasciciela-systemu.md](instrukcja-wlasciciela-systemu.md). Pierwsza instalacja krok po kroku: [instalacja-15-minut.md](instalacja-15-minut.md).
 * Kto daje dostęp do maszyny (SSH albo VPN klienta) i kto ze strony klienta podpisze protokół usunięcia danych na koniec.
 * Czy z sieci maszyny jest dostęp do Internetu (jeśli nie: paczka offline, punkt 2).
 * Czy klient zgadza się na wysyłkę podsumowania do konsoli i na jakim poziomie (domyślnie: brak wysyłki).

@@ -48,7 +48,7 @@ STAN = {"skan": None, "aktualizacja": None, "obrazy": {"biezacy": "sha256:aa", "
         "dozwolone_cele": [URL], "max_minut": {"pasywny": 30, "aktywny": 95}}
 
 
-ZDROWIE = {"wersja_wykonawcy": "1.5.1", "dziala_s": 3600, "docker": {"ok": True, "wersja": "27.0", "blad": None},
+ZDROWIE = {"wersja_wykonawcy": "1.5.2", "dziala_s": 3600, "docker": {"ok": True, "wersja": "27.0", "blad": None},
            "dysk_dane": {"sciezka": "/opt", "razem": 100 * 1024 ** 3, "wolne": 50 * 1024 ** 3},
            "dysk_docker": {"sciezka": "/var/lib/docker", "razem": 100 * 1024 ** 3, "wolne": 50 * 1024 ** 3},
            "pamiec": {"razem": 12 * 1024 ** 3, "dostepna": 6 * 1024 ** 3}, "obciazenie": [0.1, 0.1, 0.1],
@@ -1554,10 +1554,10 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     admin.post("/projekty/1/webhooki", data={"nazwa": "Dyżur", "rodzaj": "json", "url": baza_url + "/dyzur",
                                              "sekret": "sekret-monitoringu-0123", "zdarzenia": ["monitoring"], "csrf": admin.csrf})
     n = len(hak.ODEBRANE)
-    assert monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.1")) == []      # bez zmian: bez alarmu
+    assert monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.2")) == []      # bez zmian: bez alarmu
     monkeypatch.setitem(ZDROWIE, "dysk_dane", dict(ZDROWIE["dysk_dane"], wolne=int(1.5 * 1024 ** 3)))
     monkeypatch.setitem(ZDROWIE, "wersja_wykonawcy", "0.8.0")
-    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.1"))
+    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.2"))
     assert {(z["klucz"], z["stan"]) for z in zmiany} == {("dysk_dane", "błąd"), ("wykonawca", "uwaga")}
     for _ in range(50):
         if len(hak.ODEBRANE) > n:
@@ -1572,7 +1572,7 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     assert "Monitoring:" not in oper.get("/").text
     # powrót do normy: alarm o zmianie na ok
     monkeypatch.setitem(ZDROWIE, "dysk_dane", dict(ZDROWIE["dysk_dane"], wolne=50 * 1024 ** 3))
-    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.1"))
+    zmiany = monitoring.zapisz_i_alarmuj(monitoring.kontrole("1.5.2"))
     assert ("dysk_dane", "ok") in {(z["klucz"], z["stan"]) for z in zmiany}
     # wykonawca niedostępny
     from app.wykonawca import BladWykonawcy
@@ -1580,7 +1580,7 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     def _brak(*a, **k):
         raise BladWykonawcy("Brak połączenia z wykonawcą poleceń (test).")
     monkeypatch.setattr(monitoring, "wywolaj", _brak)
-    lista = monitoring.kontrole("1.5.1")
+    lista = monitoring.kontrole("1.5.2")
     assert lista[0]["klucz"] == "wykonawca" and lista[0]["stan"] == "błąd" and monitoring.ogolny(lista) == "błąd"
     monkeypatch.undo()
     monkeypatch.setenv("GTZ_HOSTY_HTTP", "127.0.0.1")
@@ -1592,12 +1592,12 @@ def test_monitoring_kontrole_alarm_i_metryki(monkeypatch):
     assert c.get("/metryki", headers={"Authorization": "Bearer zly-token-0123456789"}).status_code == 401
     r = c.get("/metryki", headers={"Authorization": "Bearer token-metryk-0123456789"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
-    assert 'gtz_info{wersja="1.5.1"} 1' in r.text and 'gtz_kontrola_stan{kontrola="dysk_dane"} 0' in r.text
+    assert 'gtz_info{wersja="1.5.2"} 1' in r.text and 'gtz_kontrola_stan{kontrola="dysk_dane"} 0' in r.text
     assert "gtz_wykonawca_dostepny 1" in r.text and 'gtz_dysk_wolne_bajty{wolumen="dane"}' in r.text
     # obieg w tle: nie częściej niż GTZ_MONITORING_CO
     monkeypatch.setenv("GTZ_MONITORING_CO", "300")
     monitoring._OSTATNIO["czas"] = 0.0
-    assert monitoring.krok("1.5.1", teraz=1000.0) is not None and monitoring.krok("1.5.1", teraz=1100.0) is None
+    assert monitoring.krok("1.5.2", teraz=1000.0) is not None and monitoring.krok("1.5.2", teraz=1100.0) is None
     with baza() as con:
         assert con.execute("SELECT COUNT(*) FROM dziennik WHERE akcja='monitoring: zmiana stanu'").fetchone()[0] >= 2
         con.execute("DELETE FROM webhooki")
@@ -1662,7 +1662,7 @@ def test_zgloszenie_z_zrzutem_i_plikami():
         pl = con.execute("SELECT * FROM zgloszenia_pliki WHERE zgloszenie_id=? ORDER BY id", (zid,)).fetchall()
         diag = json.loads(con.execute("SELECT diagnostyka FROM zgloszenia WHERE id=?", (zid,)).fetchone()[0])
     assert [p["zrzut"] for p in pl] == [1, 0, 0] and pl[0]["typ"] == "image/png" and pl[1]["typ"] == "application/octet-stream"
-    assert diag["strona"] == "/skan" and diag["wersja_panelu"] == "1.5.1" and "haslo" not in json.dumps(diag)
+    assert diag["strona"] == "/skan" and diag["wersja_panelu"] == "1.5.2" and "haslo" not in json.dumps(diag)
     obraz = c.get("/zgloszenia/%d/pliki/%d" % (zid, pl[0]["id"]))
     assert obraz.headers["content-type"] == "image/png" and obraz.headers["x-content-type-options"] == "nosniff"
     assert obraz.headers["content-disposition"].startswith("inline")

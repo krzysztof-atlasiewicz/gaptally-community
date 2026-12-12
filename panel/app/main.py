@@ -21,7 +21,7 @@ from . import moduly
 from .trasy.logika import aktywny_zakres, cele, harmonogram_krok, kolejka_krok, uruchom, _przelacz_cel  # noqa: F401
 
 # kopia numeru wersji dla skryptu aktualizacji 0.12 (czyta go z main.py); test pilnuje zgodności z app/wersja.py
-WERSJA = "1.5.1"
+WERSJA = "1.5.2"
 
 
 @asynccontextmanager

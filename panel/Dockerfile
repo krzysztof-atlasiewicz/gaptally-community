@@ -1,4 +1,5 @@
 FROM docker.io/library/python:3.12-slim AS fonty
+ENV PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
 # statyczne TTF Manrope (400/700) do raportu PDF z dołączonych woff2; narzędzia tylko w tym etapie
 RUN pip install --no-cache-dir fonttools==4.69.1 brotli==1.2.1
 COPY panel/app/static/fonty /zrodlo
@@ -6,6 +7,7 @@ COPY panel/narzedzia/fonty_pdf.py /fonty_pdf.py
 RUN python /fonty_pdf.py /zrodlo /fonty_pdf
 
 FROM docker.io/library/python:3.12-slim
+ENV PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 GTZ_DANE=/dane GTZ_GNIAZDO=/run/gtz/wykonawca.sock TZ=Europe/Warsaw
 WORKDIR /app
 COPY panel/requirements.txt .
