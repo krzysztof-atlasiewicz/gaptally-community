@@ -1,3 +1,5 @@
+![GapTally Community: otwarty rejestr podatności dla zespołów IT, od wykrycia, przez termin i naprawę, po retest.](.github/baner.png)
+
 # GapTally Community
 
 Rejestr podatności z panelem do skanera OWASP ZAP, dla zespołów IT w administracji i firmach, które muszą
